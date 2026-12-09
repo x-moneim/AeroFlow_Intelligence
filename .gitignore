@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+storage/incoming/*
+storage/raw/*
+storage/quarantine/*
+!storage/incoming/.gitkeep
+!storage/raw/.gitkeep
+!storage/quarantine/.gitkeep
