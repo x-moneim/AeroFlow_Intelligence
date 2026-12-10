@@ -1,0 +1,371 @@
+{
+  "schema_version": "2.0",
+  "airport_id": "APT01",
+  "name": "AeroFlow \u2014 fictional airport",
+  "coordinate_system": {
+    "type": "LOCAL_XY",
+    "width": 6000,
+    "height": 3600,
+    "origin": "TOP_LEFT",
+    "x_direction": "RIGHT",
+    "y_direction": "DOWN",
+    "unit": "map_unit",
+    "heading_convention": "0=up, 90=right, clockwise",
+    "not_georeferenced": true
+  },
+  "airport_offset": {
+    "x": 2200,
+    "y": 1300
+  },
+  "airport_viewbox": [
+    2100,
+    1180,
+    1800,
+    1200
+  ],
+  "radar_viewbox": [
+    0,
+    0,
+    6000,
+    3600
+  ],
+  "radar_zone": {
+    "shape": "ellipse",
+    "cx": 3000,
+    "cy": 1800,
+    "rx": 2820,
+    "ry": 1660
+  },
+  "runways": [
+    {
+      "runway_id": "RWY_ARR",
+      "purpose": "ARRIVAL",
+      "path_id": "P01"
+    },
+    {
+      "runway_id": "RWY_DEP",
+      "purpose": "DEPARTURE",
+      "path_id": "P02"
+    }
+  ],
+  "gates": [
+    {
+      "gate_id": "G01",
+      "x": 2630,
+      "y": 1805,
+      "path_id": "P05",
+      "type": "SINGLE_ENTRY_STAND",
+      "arrival_heading_deg": 180,
+      "departure_heading_deg": 0
+    },
+    {
+      "gate_id": "G02",
+      "x": 2770,
+      "y": 1805,
+      "path_id": "P06",
+      "type": "SINGLE_ENTRY_STAND",
+      "arrival_heading_deg": 180,
+      "departure_heading_deg": 0
+    },
+    {
+      "gate_id": "G03",
+      "x": 2910,
+      "y": 1805,
+      "path_id": "P07",
+      "type": "SINGLE_ENTRY_STAND",
+      "arrival_heading_deg": 180,
+      "departure_heading_deg": 0
+    },
+    {
+      "gate_id": "G04",
+      "x": 3050,
+      "y": 1805,
+      "path_id": "P08",
+      "type": "SINGLE_ENTRY_STAND",
+      "arrival_heading_deg": 180,
+      "departure_heading_deg": 0
+    },
+    {
+      "gate_id": "G05",
+      "x": 3190,
+      "y": 1805,
+      "path_id": "P09",
+      "type": "SINGLE_ENTRY_STAND",
+      "arrival_heading_deg": 180,
+      "departure_heading_deg": 0
+    },
+    {
+      "gate_id": "G06",
+      "x": 3330,
+      "y": 1805,
+      "path_id": "P10",
+      "type": "SINGLE_ENTRY_STAND",
+      "arrival_heading_deg": 180,
+      "departure_heading_deg": 0
+    }
+  ],
+  "route_templates": [
+    {
+      "gate_id": "G01",
+      "arrival": [
+        {
+          "path_id": "P01",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 470
+        },
+        {
+          "path_id": "P03",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 202
+        },
+        {
+          "path_id": "P05",
+          "variant": "arrival",
+          "from_index": 0,
+          "to_index": 21
+        }
+      ],
+      "departure": [
+        {
+          "path_id": "P05",
+          "variant": "departure",
+          "from_index": 0,
+          "to_index": 21
+        },
+        {
+          "path_id": "P04",
+          "variant": "forward",
+          "from_index": 100,
+          "to_index": 216
+        },
+        {
+          "path_id": "P02",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 479
+        }
+      ]
+    },
+    {
+      "gate_id": "G02",
+      "arrival": [
+        {
+          "path_id": "P01",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 470
+        },
+        {
+          "path_id": "P03",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 182
+        },
+        {
+          "path_id": "P06",
+          "variant": "arrival",
+          "from_index": 0,
+          "to_index": 21
+        }
+      ],
+      "departure": [
+        {
+          "path_id": "P06",
+          "variant": "departure",
+          "from_index": 0,
+          "to_index": 21
+        },
+        {
+          "path_id": "P04",
+          "variant": "forward",
+          "from_index": 80,
+          "to_index": 216
+        },
+        {
+          "path_id": "P02",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 479
+        }
+      ]
+    },
+    {
+      "gate_id": "G03",
+      "arrival": [
+        {
+          "path_id": "P01",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 470
+        },
+        {
+          "path_id": "P03",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 162
+        },
+        {
+          "path_id": "P07",
+          "variant": "arrival",
+          "from_index": 0,
+          "to_index": 21
+        }
+      ],
+      "departure": [
+        {
+          "path_id": "P07",
+          "variant": "departure",
+          "from_index": 0,
+          "to_index": 21
+        },
+        {
+          "path_id": "P04",
+          "variant": "forward",
+          "from_index": 60,
+          "to_index": 216
+        },
+        {
+          "path_id": "P02",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 479
+        }
+      ]
+    },
+    {
+      "gate_id": "G04",
+      "arrival": [
+        {
+          "path_id": "P01",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 470
+        },
+        {
+          "path_id": "P03",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 142
+        },
+        {
+          "path_id": "P08",
+          "variant": "arrival",
+          "from_index": 0,
+          "to_index": 21
+        }
+      ],
+      "departure": [
+        {
+          "path_id": "P08",
+          "variant": "departure",
+          "from_index": 0,
+          "to_index": 21
+        },
+        {
+          "path_id": "P04",
+          "variant": "forward",
+          "from_index": 40,
+          "to_index": 216
+        },
+        {
+          "path_id": "P02",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 479
+        }
+      ]
+    },
+    {
+      "gate_id": "G05",
+      "arrival": [
+        {
+          "path_id": "P01",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 470
+        },
+        {
+          "path_id": "P03",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 122
+        },
+        {
+          "path_id": "P09",
+          "variant": "arrival",
+          "from_index": 0,
+          "to_index": 21
+        }
+      ],
+      "departure": [
+        {
+          "path_id": "P09",
+          "variant": "departure",
+          "from_index": 0,
+          "to_index": 21
+        },
+        {
+          "path_id": "P04",
+          "variant": "forward",
+          "from_index": 20,
+          "to_index": 216
+        },
+        {
+          "path_id": "P02",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 479
+        }
+      ]
+    },
+    {
+      "gate_id": "G06",
+      "arrival": [
+        {
+          "path_id": "P01",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 470
+        },
+        {
+          "path_id": "P03",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 102
+        },
+        {
+          "path_id": "P10",
+          "variant": "arrival",
+          "from_index": 0,
+          "to_index": 21
+        }
+      ],
+      "departure": [
+        {
+          "path_id": "P10",
+          "variant": "departure",
+          "from_index": 0,
+          "to_index": 21
+        },
+        {
+          "path_id": "P04",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 216
+        },
+        {
+          "path_id": "P02",
+          "variant": "forward",
+          "from_index": 0,
+          "to_index": 479
+        }
+      ]
+    }
+  ],
+  "shared_resources": [
+    "APRON_SPINE"
+  ],
+  "default_preview_gate_dwell_seconds": 8
+}
