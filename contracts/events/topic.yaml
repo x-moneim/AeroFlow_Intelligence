@@ -1,0 +1,13 @@
+topic: aeroflow.simulation.events.v1
+partitions: 1
+replication_factor: 1
+key: aircraft_id
+value_encoding: json-utf8
+value_schema: ./simulation-event.schema.json
+retention_ms_default: 604800000
+producer:
+  acks: all
+  enable_idempotence: true
+consumer:
+  group_id: aeroflow-streaming-v1
+  checkpoint_path: /checkpoints/simulation-events-v1

@@ -1,0 +1,574 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aeroflow.local/contracts/data/entities.schema.json",
+  "$defs": {
+    "UtcDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "Airline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "airline_id",
+        "name",
+        "code",
+        "country"
+      ],
+      "properties": {
+        "airline_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "country": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "Aircraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "aircraft_id",
+        "airline_id",
+        "registration",
+        "model",
+        "passenger_capacity"
+      ],
+      "properties": {
+        "aircraft_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "airline_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "registration": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "passenger_capacity": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Flight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flight_id",
+        "aircraft_id",
+        "flight_number",
+        "direction",
+        "origin_airport",
+        "destination_airport",
+        "scheduled_departure",
+        "scheduled_arrival",
+        "gate_id",
+        "passenger_count"
+      ],
+      "properties": {
+        "flight_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "aircraft_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "flight_number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "ARRIVAL",
+            "DEPARTURE"
+          ]
+        },
+        "origin_airport": {
+          "type": "string",
+          "minLength": 1
+        },
+        "destination_airport": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scheduled_departure": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "scheduled_arrival": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "gate_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^G0[1-6]$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "passenger_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Tracking": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "aircraft_id",
+        "flight_id",
+        "x",
+        "y",
+        "heading_deg",
+        "altitude_m",
+        "speed_kmh",
+        "flight_phase",
+        "on_ground",
+        "path_id",
+        "path_variant",
+        "path_distance",
+        "gate_id"
+      ],
+      "properties": {
+        "aircraft_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "flight_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6000
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "heading_deg": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
+        },
+        "altitude_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "speed_kmh": {
+          "type": "number",
+          "minimum": 0
+        },
+        "flight_phase": {
+          "type": "string",
+          "enum": [
+            "APPROACH",
+            "LANDED",
+            "TAXI_TO_GATE",
+            "AT_GATE",
+            "BOARDING",
+            "TAXI_TO_RUNWAY",
+            "TAKEOFF",
+            "DEPARTING",
+            "EXITED"
+          ]
+        },
+        "on_ground": {
+          "type": "boolean"
+        },
+        "path_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^P(0[1-9]|10)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path_variant": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "forward",
+                "arrival",
+                "departure"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path_distance": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gate_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^G0[1-6]$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "FlightEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "aircraft_id",
+        "flight_id",
+        "event_type",
+        "gate_id",
+        "reason",
+        "estimated_time"
+      ],
+      "properties": {
+        "aircraft_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "flight_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "event_type": {
+          "type": "string",
+          "enum": [
+            "RADAR_ENTERED",
+            "LANDED",
+            "GATE_RESERVED",
+            "GATE_OCCUPIED",
+            "BOARDING_STARTED",
+            "GATE_RELEASED",
+            "TAKEOFF",
+            "RADAR_EXITED",
+            "FLIGHT_ESTIMATE_UPDATED",
+            "FLIGHT_DELAYED",
+            "FLIGHT_CANCELLED"
+          ]
+        },
+        "gate_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^G0[1-6]$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "WEATHER",
+                "TECHNICAL",
+                "GATE_CONFLICT",
+                "OTHER",
+                "UNKNOWN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "estimated_time": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "GateState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gate_id",
+        "status",
+        "aircraft_id",
+        "flight_id",
+        "reserved_at",
+        "occupied_at"
+      ],
+      "properties": {
+        "gate_id": {
+          "type": "string",
+          "pattern": "^G0[1-6]$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "AVAILABLE",
+            "RESERVED",
+            "OCCUPIED",
+            "CONFLICT"
+          ]
+        },
+        "aircraft_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flight_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reserved_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "occupied_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WeatherObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "airport_id",
+        "timestamp",
+        "temperature_c",
+        "wind_speed_kmh",
+        "wind_direction_deg",
+        "visibility_km",
+        "precipitation_mm",
+        "humidity_pct",
+        "weather_condition"
+      ],
+      "properties": {
+        "airport_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "temperature_c": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wind_speed_kmh": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wind_direction_deg": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visibility_km": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precipitation_mm": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "humidity_pct": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weather_condition": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WeatherRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "weather_parameter",
+        "operator",
+        "threshold",
+        "severity",
+        "direction",
+        "is_active"
+      ],
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weather_parameter": {
+          "type": "string",
+          "enum": [
+            "temperature_c",
+            "wind_speed_kmh",
+            "wind_direction_deg",
+            "visibility_km",
+            "precipitation_mm",
+            "humidity_pct"
+          ]
+        },
+        "operator": {
+          "type": "string",
+          "enum": [
+            "LT",
+            "LTE",
+            "GT",
+            "GTE"
+          ]
+        },
+        "threshold": {
+          "type": "number"
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "WARNING",
+            "CRITICAL"
+          ]
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "ARRIVAL",
+            "DEPARTURE",
+            "BOTH"
+          ]
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

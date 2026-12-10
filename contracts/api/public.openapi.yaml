@@ -1,0 +1,1339 @@
+openapi: 3.1.0
+info:
+  title: AeroFlow Intelligence public read API
+  version: 1.0.0
+  description: Contract only in the foundation phase. Only /health is implemented. Dates are airport-local;
+    timestamps are UTC. Empty lists are arrays; unknown ratios are null.
+servers:
+- url: http://localhost:8000
+paths:
+  /health:
+    get:
+      summary: Process health
+      operationId: health
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/airport:
+    get:
+      summary: Exact V2 airport layout and paths
+      operationId: airportResponse
+      responses:
+        '200':
+          description: Exact V2 airport layout and paths
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AirportResponse'
+        '400': &id001
+          description: Invalid date range or filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503': &id002
+          description: Published data unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/radar/aircraft:
+    get:
+      summary: Latest visible current-run radar snapshot
+      operationId: radarResponse
+      responses:
+        '200':
+          description: Latest visible current-run radar snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RadarResponse'
+        '400': *id001
+        '503': *id002
+  /api/flights/{flight_id}:
+    get:
+      summary: Flight details
+      operationId: flightDetailsResponse
+      responses:
+        '200':
+          description: Flight details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlightDetailsResponse'
+        '400': *id001
+        '503': *id002
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+      - name: flight_id
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/flights/{flight_id}/track:
+    get:
+      summary: Planned route and bounded actual track
+      operationId: flightTrackResponse
+      responses:
+        '200':
+          description: Planned route and bounded actual track
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlightTrackResponse'
+        '400': *id001
+        '503': *id002
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+      - name: flight_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: start_time
+        in: query
+        required: false
+        schema: &id003
+          type: string
+          format: date-time
+          pattern: Z$
+      - name: end_time
+        in: query
+        required: false
+        schema: *id003
+  /api/weather/current:
+    get:
+      summary: Latest fresh weather and operation decisions
+      operationId: weatherCurrentResponse
+      responses:
+        '200':
+          description: Latest fresh weather and operation decisions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherCurrentResponse'
+        '400': *id001
+        '503': *id002
+  /api/weather/history:
+    get:
+      summary: Weather observations and recorded impact
+      operationId: weatherHistoryResponse
+      responses:
+        '200':
+          description: Weather observations and recorded impact
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherHistoryResponse'
+        '400': *id001
+        '503': *id002
+      parameters:
+      - name: start_date
+        in: query
+        required: false
+        schema: &id004
+          type: string
+          format: date
+      - name: end_date
+        in: query
+        required: false
+        schema: *id004
+  /api/airport/overview:
+    get:
+      summary: Current airport overview
+      operationId: airportOverviewResponse
+      responses:
+        '200':
+          description: Current airport overview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AirportOverviewResponse'
+        '400': *id001
+        '503': *id002
+  /api/flights:
+    get:
+      summary: Flights by local date and filters
+      operationId: flightsResponse
+      responses:
+        '200':
+          description: Flights by local date and filters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlightsResponse'
+        '400': *id001
+        '503': *id002
+      parameters:
+      - name: date
+        in: query
+        required: false
+        schema: *id004
+      - name: direction
+        in: query
+        required: false
+        schema:
+          enum:
+          - ARRIVAL
+          - DEPARTURE
+      - name: status
+        in: query
+        required: false
+        schema:
+          enum:
+          - SCHEDULED
+          - IN_PROGRESS
+          - COMPLETED
+          - CANCELLED
+      - name: airline_id
+        in: query
+        required: false
+        schema:
+          type: string
+  /api/statistics:
+    get:
+      summary: Historical statistics for inclusive local dates
+      operationId: statisticsResponse
+      responses:
+        '200':
+          description: Historical statistics for inclusive local dates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatisticsResponse'
+        '400': *id001
+        '503': *id002
+      parameters:
+      - name: start_date
+        in: query
+        required: true
+        schema: *id004
+      - name: end_date
+        in: query
+        required: true
+        schema: *id004
+      - name: airline_id
+        in: query
+        required: false
+        schema:
+          type: string
+x-websocket:
+  path: /ws/live
+  description: Full fresh RadarResponse on connect and after published updates; no second event envelope.
+  message:
+    $ref: '#/components/schemas/RadarResponse'
+components:
+  schemas:
+    HealthResponse:
+      additionalProperties: false
+      properties:
+        status:
+          const: ok
+          title: Status
+          type: string
+      required:
+      - status
+      title: HealthResponse
+      type: object
+    ErrorResponse:
+      additionalProperties: false
+      properties:
+        detail:
+          title: Detail
+          type: string
+      required:
+      - detail
+      title: ErrorResponse
+      type: object
+    Airline:
+      $ref: ../data/entities.schema.json#/$defs/Airline
+    Aircraft:
+      $ref: ../data/entities.schema.json#/$defs/Aircraft
+    Flight:
+      $ref: ../data/entities.schema.json#/$defs/Flight
+    Tracking:
+      $ref: ../data/entities.schema.json#/$defs/Tracking
+    TrackingAt:
+      additionalProperties: false
+      properties:
+        aircraft_id:
+          title: Aircraft Id
+          type: string
+        flight_id:
+          title: Flight Id
+          type: string
+        x:
+          maximum: 6000
+          minimum: 0
+          title: X
+          type: number
+        y:
+          maximum: 3600
+          minimum: 0
+          title: Y
+          type: number
+        heading_deg:
+          exclusiveMaximum: 360
+          minimum: 0
+          title: Heading Deg
+          type: number
+        altitude_m:
+          minimum: 0
+          title: Altitude M
+          type: number
+        speed_kmh:
+          minimum: 0
+          title: Speed Kmh
+          type: number
+        flight_phase:
+          enum:
+          - APPROACH
+          - LANDED
+          - TAXI_TO_GATE
+          - AT_GATE
+          - BOARDING
+          - TAXI_TO_RUNWAY
+          - TAKEOFF
+          - DEPARTING
+          - EXITED
+          title: Flight Phase
+          type: string
+        on_ground:
+          title: On Ground
+          type: boolean
+        path_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Path Id
+        path_variant:
+          anyOf:
+          - enum:
+            - forward
+            - arrival
+            - departure
+            type: string
+          - type: 'null'
+          title: Path Variant
+        path_distance:
+          anyOf:
+          - minimum: 0
+            type: number
+          - type: 'null'
+          title: Path Distance
+        gate_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gate Id
+        timestamp:
+          format: date-time
+          title: Timestamp
+          type: string
+      required:
+      - aircraft_id
+      - flight_id
+      - x
+      - y
+      - heading_deg
+      - altitude_m
+      - speed_kmh
+      - flight_phase
+      - on_ground
+      - path_id
+      - path_variant
+      - path_distance
+      - gate_id
+      - timestamp
+      title: TrackingAt
+      type: object
+    GateState:
+      $ref: ../data/entities.schema.json#/$defs/GateState
+    WeatherObservation:
+      $ref: ../data/entities.schema.json#/$defs/WeatherObservation
+    AirportResponse:
+      additionalProperties: false
+      properties:
+        layout:
+          $ref: ../data/airport-layout.schema.json
+        paths:
+          $ref: ../data/paths.schema.json
+      required:
+      - layout
+      - paths
+      title: AirportResponse
+      type: object
+    RadarResponse:
+      additionalProperties: false
+      properties:
+        simulation_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          title: Simulation Id
+        last_sequence:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Last Sequence
+        updated_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Updated At
+        aircraft:
+          items:
+            $ref: '#/components/schemas/TrackingAt'
+          title: Aircraft
+          type: array
+        gates:
+          items:
+            $ref: '#/components/schemas/GateState'
+          title: Gates
+          type: array
+      required:
+      - simulation_id
+      - last_sequence
+      - updated_at
+      - aircraft
+      - gates
+      title: RadarResponse
+      type: object
+    FlightDetailsResponse:
+      additionalProperties: false
+      properties:
+        aircraft:
+          $ref: '#/components/schemas/Aircraft'
+        airline:
+          $ref: '#/components/schemas/Airline'
+        flight:
+          $ref: '#/components/schemas/Flight'
+        tracking:
+          anyOf:
+          - $ref: '#/components/schemas/TrackingAt'
+          - type: 'null'
+        status:
+          enum:
+          - SCHEDULED
+          - IN_PROGRESS
+          - COMPLETED
+          - CANCELLED
+          title: Status
+          type: string
+        delay_status:
+          enum:
+          - ON_TIME
+          - DELAYED
+          - UNKNOWN
+          title: Delay Status
+          type: string
+        delay_minutes:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Delay Minutes
+        estimated_time:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Estimated Time
+        actual_arrival:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Actual Arrival
+        actual_departure:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Actual Departure
+      required:
+      - aircraft
+      - airline
+      - flight
+      - tracking
+      - status
+      - delay_status
+      - delay_minutes
+      - estimated_time
+      - actual_arrival
+      - actual_departure
+      title: FlightDetailsResponse
+      type: object
+    Point:
+      additionalProperties: false
+      properties:
+        x:
+          maximum: 6000
+          minimum: 0
+          title: X
+          type: number
+        y:
+          maximum: 3600
+          minimum: 0
+          title: Y
+          type: number
+      required:
+      - x
+      - y
+      title: Point
+      type: object
+    TrackPoint:
+      additionalProperties: false
+      properties:
+        x:
+          maximum: 6000
+          minimum: 0
+          title: X
+          type: number
+        y:
+          maximum: 3600
+          minimum: 0
+          title: Y
+          type: number
+        timestamp:
+          format: date-time
+          title: Timestamp
+          type: string
+      required:
+      - x
+      - y
+      - timestamp
+      title: TrackPoint
+      type: object
+    FlightTrackResponse:
+      additionalProperties: false
+      properties:
+        flight_id:
+          title: Flight Id
+          type: string
+        planned_route:
+          items:
+            $ref: '#/components/schemas/Point'
+          title: Planned Route
+          type: array
+        actual_track:
+          items:
+            $ref: '#/components/schemas/TrackPoint'
+          title: Actual Track
+          type: array
+      required:
+      - flight_id
+      - planned_route
+      - actual_track
+      title: FlightTrackResponse
+      type: object
+    TriggeredRule:
+      additionalProperties: false
+      properties:
+        rule_id:
+          title: Rule Id
+          type: string
+        parameter:
+          title: Parameter
+          type: string
+        observed_value:
+          title: Observed Value
+          type: number
+        threshold:
+          title: Threshold
+          type: number
+        severity:
+          enum:
+          - WARNING
+          - CRITICAL
+          title: Severity
+          type: string
+      required:
+      - rule_id
+      - parameter
+      - observed_value
+      - threshold
+      - severity
+      title: TriggeredRule
+      type: object
+    AffectedFlight:
+      additionalProperties: false
+      properties:
+        flight_id:
+          title: Flight Id
+          type: string
+        flight_number:
+          title: Flight Number
+          type: string
+        direction:
+          enum:
+          - ARRIVAL
+          - DEPARTURE
+          title: Direction
+          type: string
+        risk_level:
+          enum:
+          - NORMAL
+          - WARNING
+          - CRITICAL
+          - UNKNOWN
+          title: Risk Level
+          type: string
+        reason:
+          enum:
+          - WEATHER
+          - TECHNICAL
+          - GATE_CONFLICT
+          - OTHER
+          - UNKNOWN
+          title: Reason
+          type: string
+      required:
+      - flight_id
+      - flight_number
+      - direction
+      - risk_level
+      - reason
+      title: AffectedFlight
+      type: object
+    WeatherOperations:
+      additionalProperties: false
+      properties:
+        arrivals:
+          enum:
+          - ALLOWED
+          - ON_HOLD
+          - UNKNOWN
+          title: Arrivals
+          type: string
+        departures:
+          enum:
+          - ALLOWED
+          - ON_HOLD
+          - UNKNOWN
+          title: Departures
+          type: string
+      required:
+      - arrivals
+      - departures
+      title: WeatherOperations
+      type: object
+    WeatherCurrentResponse:
+      additionalProperties: false
+      properties:
+        observation:
+          anyOf:
+          - $ref: '#/components/schemas/WeatherObservation'
+          - type: 'null'
+        risk_level:
+          enum:
+          - NORMAL
+          - WARNING
+          - CRITICAL
+          - UNKNOWN
+          title: Risk Level
+          type: string
+        operations:
+          $ref: '#/components/schemas/WeatherOperations'
+        triggered_rules:
+          items:
+            $ref: '#/components/schemas/TriggeredRule'
+          title: Triggered Rules
+          type: array
+        affected_flights:
+          items:
+            $ref: '#/components/schemas/AffectedFlight'
+          title: Affected Flights
+          type: array
+      required:
+      - observation
+      - risk_level
+      - operations
+      - triggered_rules
+      - affected_flights
+      title: WeatherCurrentResponse
+      type: object
+    WeatherHistoryItem:
+      additionalProperties: false
+      properties:
+        airport_id:
+          title: Airport Id
+          type: string
+        timestamp:
+          format: date-time
+          title: Timestamp
+          type: string
+        temperature_c:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Temperature C
+        wind_speed_kmh:
+          anyOf:
+          - minimum: 0
+            type: number
+          - type: 'null'
+          title: Wind Speed Kmh
+        wind_direction_deg:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Wind Direction Deg
+        visibility_km:
+          anyOf:
+          - minimum: 0
+            type: number
+          - type: 'null'
+          title: Visibility Km
+        precipitation_mm:
+          anyOf:
+          - minimum: 0
+            type: number
+          - type: 'null'
+          title: Precipitation Mm
+        humidity_pct:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Humidity Pct
+        weather_condition:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Weather Condition
+        risk_level:
+          enum:
+          - NORMAL
+          - WARNING
+          - CRITICAL
+          - UNKNOWN
+          title: Risk Level
+          type: string
+      required:
+      - airport_id
+      - timestamp
+      - temperature_c
+      - wind_speed_kmh
+      - wind_direction_deg
+      - visibility_km
+      - precipitation_mm
+      - humidity_pct
+      - weather_condition
+      - risk_level
+      title: WeatherHistoryItem
+      type: object
+    WeatherImpact:
+      additionalProperties: false
+      properties:
+        weather_delayed_flights:
+          minimum: 0
+          title: Weather Delayed Flights
+          type: integer
+        weather_cancelled_flights:
+          minimum: 0
+          title: Weather Cancelled Flights
+          type: integer
+        average_weather_delay_min:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Average Weather Delay Min
+      required:
+      - weather_delayed_flights
+      - weather_cancelled_flights
+      - average_weather_delay_min
+      title: WeatherImpact
+      type: object
+    DailyImpact:
+      additionalProperties: false
+      properties:
+        date:
+          format: date
+          title: Date
+          type: string
+        weather_delayed_flights:
+          minimum: 0
+          title: Weather Delayed Flights
+          type: integer
+        weather_cancelled_flights:
+          minimum: 0
+          title: Weather Cancelled Flights
+          type: integer
+      required:
+      - date
+      - weather_delayed_flights
+      - weather_cancelled_flights
+      title: DailyImpact
+      type: object
+    WeatherHistoryResponse:
+      additionalProperties: false
+      properties:
+        observations:
+          items:
+            $ref: '#/components/schemas/WeatherHistoryItem'
+          title: Observations
+          type: array
+        impact_summary:
+          $ref: '#/components/schemas/WeatherImpact'
+        daily_impact:
+          items:
+            $ref: '#/components/schemas/DailyImpact'
+          title: Daily Impact
+          type: array
+      required:
+      - observations
+      - impact_summary
+      - daily_impact
+      title: WeatherHistoryResponse
+      type: object
+    AirportAlert:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+        message:
+          title: Message
+          type: string
+        gate_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gate Id
+        flight_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Flight Id
+      required:
+      - type
+      - message
+      - gate_id
+      - flight_id
+      title: AirportAlert
+      type: object
+    AirportOverviewResponse:
+      additionalProperties: false
+      properties:
+        airport_id:
+          title: Airport Id
+          type: string
+        date:
+          format: date
+          title: Date
+          type: string
+        updated_at:
+          format: date-time
+          title: Updated At
+          type: string
+        aircraft_at_airport:
+          minimum: 0
+          title: Aircraft At Airport
+          type: integer
+        aircraft_in_radar:
+          minimum: 0
+          title: Aircraft In Radar
+          type: integer
+        airborne_aircraft:
+          minimum: 0
+          title: Airborne Aircraft
+          type: integer
+        daily_arrivals:
+          minimum: 0
+          title: Daily Arrivals
+          type: integer
+        daily_departures:
+          minimum: 0
+          title: Daily Departures
+          type: integer
+        delayed_flights:
+          minimum: 0
+          title: Delayed Flights
+          type: integer
+        cancelled_flights:
+          minimum: 0
+          title: Cancelled Flights
+          type: integer
+        available_gates:
+          minimum: 0
+          title: Available Gates
+          type: integer
+        occupied_gates:
+          minimum: 0
+          title: Occupied Gates
+          type: integer
+        gate_conflicts:
+          minimum: 0
+          title: Gate Conflicts
+          type: integer
+        gates:
+          items:
+            $ref: '#/components/schemas/GateState'
+          title: Gates
+          type: array
+        alerts:
+          items:
+            $ref: '#/components/schemas/AirportAlert'
+          title: Alerts
+          type: array
+      required:
+      - airport_id
+      - date
+      - updated_at
+      - aircraft_at_airport
+      - aircraft_in_radar
+      - airborne_aircraft
+      - daily_arrivals
+      - daily_departures
+      - delayed_flights
+      - cancelled_flights
+      - available_gates
+      - occupied_gates
+      - gate_conflicts
+      - gates
+      - alerts
+      title: AirportOverviewResponse
+      type: object
+    FlightListItem:
+      additionalProperties: false
+      properties:
+        flight_id:
+          title: Flight Id
+          type: string
+        flight_number:
+          title: Flight Number
+          type: string
+        airline_name:
+          title: Airline Name
+          type: string
+        direction:
+          enum:
+          - ARRIVAL
+          - DEPARTURE
+          title: Direction
+          type: string
+        origin_airport:
+          title: Origin Airport
+          type: string
+        destination_airport:
+          title: Destination Airport
+          type: string
+        scheduled_time:
+          format: date-time
+          title: Scheduled Time
+          type: string
+        estimated_time:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Estimated Time
+        actual_time:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Actual Time
+        flight_status:
+          enum:
+          - SCHEDULED
+          - IN_PROGRESS
+          - COMPLETED
+          - CANCELLED
+          title: Flight Status
+          type: string
+        delay_status:
+          enum:
+          - ON_TIME
+          - DELAYED
+          - UNKNOWN
+          title: Delay Status
+          type: string
+        delay_minutes:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Delay Minutes
+        gate_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gate Id
+      required:
+      - flight_id
+      - flight_number
+      - airline_name
+      - direction
+      - origin_airport
+      - destination_airport
+      - scheduled_time
+      - estimated_time
+      - actual_time
+      - flight_status
+      - delay_status
+      - delay_minutes
+      - gate_id
+      title: FlightListItem
+      type: object
+    FlightsResponse:
+      additionalProperties: false
+      properties:
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+        flights:
+          items:
+            $ref: '#/components/schemas/FlightListItem'
+          title: Flights
+          type: array
+      required:
+      - total
+      - flights
+      title: FlightsResponse
+      type: object
+    Period:
+      additionalProperties: false
+      properties:
+        start_date:
+          format: date
+          title: Start Date
+          type: string
+        end_date:
+          format: date
+          title: End Date
+          type: string
+      required:
+      - start_date
+      - end_date
+      title: Period
+      type: object
+    StatisticsSummary:
+      additionalProperties: false
+      properties:
+        total_flights:
+          minimum: 0
+          title: Total Flights
+          type: integer
+        completed_flights:
+          minimum: 0
+          title: Completed Flights
+          type: integer
+        delayed_flights:
+          minimum: 0
+          title: Delayed Flights
+          type: integer
+        cancelled_flights:
+          minimum: 0
+          title: Cancelled Flights
+          type: integer
+        average_delay_min:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Average Delay Min
+        on_time_rate:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: On Time Rate
+        delay_rate:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Delay Rate
+        cancellation_rate:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Cancellation Rate
+        weather_delay_rate:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Weather Delay Rate
+      required:
+      - total_flights
+      - completed_flights
+      - delayed_flights
+      - cancelled_flights
+      - average_delay_min
+      - on_time_rate
+      - delay_rate
+      - cancellation_rate
+      - weather_delay_rate
+      title: StatisticsSummary
+      type: object
+    DailyTraffic:
+      additionalProperties: false
+      properties:
+        date:
+          format: date
+          title: Date
+          type: string
+        arrivals:
+          minimum: 0
+          title: Arrivals
+          type: integer
+        departures:
+          minimum: 0
+          title: Departures
+          type: integer
+      required:
+      - date
+      - arrivals
+      - departures
+      title: DailyTraffic
+      type: object
+    HourlyTraffic:
+      additionalProperties: false
+      properties:
+        hour:
+          maximum: 23
+          minimum: 0
+          title: Hour
+          type: integer
+        arrivals:
+          minimum: 0
+          title: Arrivals
+          type: integer
+        departures:
+          minimum: 0
+          title: Departures
+          type: integer
+      required:
+      - hour
+      - arrivals
+      - departures
+      title: HourlyTraffic
+      type: object
+    AirlinePerformance:
+      additionalProperties: false
+      properties:
+        airline_id:
+          title: Airline Id
+          type: string
+        airline_name:
+          title: Airline Name
+          type: string
+        total_flights:
+          minimum: 0
+          title: Total Flights
+          type: integer
+        completed_flights:
+          minimum: 0
+          title: Completed Flights
+          type: integer
+        delayed_flights:
+          minimum: 0
+          title: Delayed Flights
+          type: integer
+        cancelled_flights:
+          minimum: 0
+          title: Cancelled Flights
+          type: integer
+        average_delay_min:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Average Delay Min
+        delay_rate:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Delay Rate
+        on_time_rate:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: On Time Rate
+      required:
+      - airline_id
+      - airline_name
+      - total_flights
+      - completed_flights
+      - delayed_flights
+      - cancelled_flights
+      - average_delay_min
+      - delay_rate
+      - on_time_rate
+      title: AirlinePerformance
+      type: object
+    DelayCause:
+      additionalProperties: false
+      properties:
+        reason:
+          enum:
+          - WEATHER
+          - TECHNICAL
+          - GATE_CONFLICT
+          - OTHER
+          - UNKNOWN
+          title: Reason
+          type: string
+        flight_count:
+          minimum: 0
+          title: Flight Count
+          type: integer
+        total_delay_min:
+          minimum: 0
+          title: Total Delay Min
+          type: number
+      required:
+      - reason
+      - flight_count
+      - total_delay_min
+      title: DelayCause
+      type: object
+    CancellationCause:
+      additionalProperties: false
+      properties:
+        reason:
+          enum:
+          - WEATHER
+          - TECHNICAL
+          - GATE_CONFLICT
+          - OTHER
+          - UNKNOWN
+          title: Reason
+          type: string
+        flight_count:
+          minimum: 0
+          title: Flight Count
+          type: integer
+      required:
+      - reason
+      - flight_count
+      title: CancellationCause
+      type: object
+    GatePerformance:
+      additionalProperties: false
+      properties:
+        gate_id:
+          title: Gate Id
+          type: string
+        total_assignments:
+          minimum: 0
+          title: Total Assignments
+          type: integer
+        occupied_minutes:
+          minimum: 0
+          title: Occupied Minutes
+          type: number
+        available_minutes:
+          minimum: 0
+          title: Available Minutes
+          type: number
+        average_occupancy_min:
+          anyOf:
+          - minimum: 0
+            type: number
+          - type: 'null'
+          title: Average Occupancy Min
+        utilization_rate:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Utilization Rate
+        conflict_count:
+          minimum: 0
+          title: Conflict Count
+          type: integer
+      required:
+      - gate_id
+      - total_assignments
+      - occupied_minutes
+      - available_minutes
+      - average_occupancy_min
+      - utilization_rate
+      - conflict_count
+      title: GatePerformance
+      type: object
+    StatisticsResponse:
+      additionalProperties: false
+      properties:
+        period:
+          $ref: '#/components/schemas/Period'
+        updated_at:
+          format: date-time
+          title: Updated At
+          type: string
+        summary:
+          $ref: '#/components/schemas/StatisticsSummary'
+        daily_traffic:
+          items:
+            $ref: '#/components/schemas/DailyTraffic'
+          title: Daily Traffic
+          type: array
+        hourly_traffic:
+          items:
+            $ref: '#/components/schemas/HourlyTraffic'
+          title: Hourly Traffic
+          type: array
+        airline_performance:
+          items:
+            $ref: '#/components/schemas/AirlinePerformance'
+          title: Airline Performance
+          type: array
+        delay_causes:
+          items:
+            $ref: '#/components/schemas/DelayCause'
+          title: Delay Causes
+          type: array
+        cancellation_causes:
+          items:
+            $ref: '#/components/schemas/CancellationCause'
+          title: Cancellation Causes
+          type: array
+        gate_performance:
+          items:
+            $ref: '#/components/schemas/GatePerformance'
+          title: Gate Performance
+          type: array
+        weather_impact:
+          $ref: '#/components/schemas/WeatherImpact'
+      required:
+      - period
+      - updated_at
+      - summary
+      - daily_traffic
+      - hourly_traffic
+      - airline_performance
+      - delay_causes
+      - cancellation_causes
+      - gate_performance
+      - weather_impact
+      title: StatisticsResponse
+      type: object

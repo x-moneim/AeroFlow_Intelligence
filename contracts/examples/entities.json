@@ -1,0 +1,78 @@
+{
+  "Airline": {
+    "airline_id": "AIR001",
+    "name": "Atlas Academic Air",
+    "code": "AAA",
+    "country": "Morocco"
+  },
+  "Aircraft": {
+    "aircraft_id": "AC-0001",
+    "airline_id": "AIR001",
+    "registration": "SIM-001",
+    "model": "Academic A180",
+    "passenger_capacity": 180
+  },
+  "Flight": {
+    "flight_id": "FL-0001",
+    "aircraft_id": "AC-0001",
+    "flight_number": "AAA101",
+    "direction": "ARRIVAL",
+    "origin_airport": "OUD",
+    "destination_airport": "APT01",
+    "scheduled_departure": "2026-12-10T08:00:00Z",
+    "scheduled_arrival": "2026-12-10T09:00:00Z",
+    "gate_id": "G01",
+    "passenger_count": 120
+  },
+  "Tracking": {
+    "aircraft_id": "AC-0001",
+    "flight_id": "FL-0001",
+    "x": 239.785,
+    "y": 1460,
+    "heading_deg": 90,
+    "altitude_m": 1200,
+    "speed_kmh": 280,
+    "flight_phase": "APPROACH",
+    "on_ground": false,
+    "path_id": "P01",
+    "path_variant": "forward",
+    "path_distance": 0,
+    "gate_id": "G01"
+  },
+  "FlightEvent": {
+    "aircraft_id": "AC-0001",
+    "flight_id": "FL-0001",
+    "event_type": "RADAR_ENTERED",
+    "gate_id": "G01",
+    "reason": null,
+    "estimated_time": null
+  },
+  "GateState": {
+    "gate_id": "G01",
+    "status": "AVAILABLE",
+    "aircraft_id": null,
+    "flight_id": null,
+    "reserved_at": null,
+    "occupied_at": null
+  },
+  "WeatherObservation": {
+    "airport_id": "APT01",
+    "timestamp": "2026-12-10T08:00:00Z",
+    "temperature_c": 19.0,
+    "wind_speed_kmh": 22.0,
+    "wind_direction_deg": 45.0,
+    "visibility_km": 10.0,
+    "precipitation_mm": 0.0,
+    "humidity_pct": 65.0,
+    "weather_condition": "CLEAR"
+  },
+  "WeatherRule": {
+    "rule_id": "WX-WIND-WARN",
+    "weather_parameter": "wind_speed_kmh",
+    "operator": "GTE",
+    "threshold": 45.0,
+    "severity": "WARNING",
+    "direction": "BOTH",
+    "is_active": true
+  }
+}

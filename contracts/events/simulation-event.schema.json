@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "simulation_id",
+    "event_id",
+    "sequence",
+    "event_type",
+    "timestamp",
+    "data"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "simulation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "AIRCRAFT_CREATED",
+        "FLIGHT_CREATED",
+        "AIRCRAFT_POSITION_UPDATED",
+        "FLIGHT_EVENT"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "event_type": {
+          "const": "AIRCRAFT_CREATED"
+        },
+        "data": {
+          "$ref": "../data/entities.schema.json#/$defs/Aircraft"
+        }
+      }
+    },
+    {
+      "properties": {
+        "event_type": {
+          "const": "FLIGHT_CREATED"
+        },
+        "data": {
+          "$ref": "../data/entities.schema.json#/$defs/Flight"
+        }
+      }
+    },
+    {
+      "properties": {
+        "event_type": {
+          "const": "AIRCRAFT_POSITION_UPDATED"
+        },
+        "data": {
+          "$ref": "../data/entities.schema.json#/$defs/Tracking"
+        }
+      }
+    },
+    {
+      "properties": {
+        "event_type": {
+          "const": "FLIGHT_EVENT"
+        },
+        "data": {
+          "$ref": "../data/entities.schema.json#/$defs/FlightEvent"
+        }
+      }
+    }
+  ]
+}
