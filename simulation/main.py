@@ -1,10 +1,74 @@
+"""Run one simulation loop; each tick returns events for a future transport."""
+
+from datetime import timedelta
 import logging
-import os
-from threading import Event
+import signal
+import time
+
+from airport import Airport
+from config import Config
+from flight_generator import FlightGenerator
+from models import SimulationState
+from movement_engine import MovementEngine
+from resource_manager import ResourceManager
 
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-logging.info("%s started", os.getenv("SIMULATION_NAME", "aeroflow-simulation"))
+class Simulation:
+    def __init__(self, config: Config | None = None, state: SimulationState | None = None) -> None:
+        self.config = config or Config.from_env()
+        self.state = state or SimulationState()
+        self.airport = Airport()
+        self.resources = ResourceManager(self.airport.gates)
+        self.generator = FlightGenerator(self.airport, self.config)
+        self.movement = MovementEngine(self.airport, self.config, self.resources)
 
-# Placeholder service process until simulation behavior is implemented.
-Event().wait()
+    def step(self) -> list[dict]:
+        state = self.state
+        state.events = []
+        while state.next_generation_at <= state.now:
+            self.generator.generate(state)
+            state.next_generation_at += timedelta(seconds=self.config.generation_interval_s)
+        for aircraft in list(state.aircraft.values()):
+            self.movement.step(state, aircraft)
+            if aircraft.stage == "COMPLETE":
+                del state.aircraft[aircraft.aircraft_id]
+        events = state.events
+        state.events = []
+        state.now += timedelta(seconds=self.config.update_interval_s)
+        return events
+
+
+def main() -> None:
+    from event_producer import EventProducer
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    simulation = Simulation()
+    producer = EventProducer.from_env()
+    stopping = False
+
+    def stop(_signum, _frame) -> None:
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    logging.info("simulation %s started", simulation.state.simulation_id)
+    try:
+        while not stopping:
+            started = time.monotonic()
+            events = simulation.step()
+            producer.publish(events)
+            if events:
+                logging.info("tick=%s delivered=%s active_aircraft=%s", simulation.state.now.isoformat(),
+                             len(events), len(simulation.state.aircraft))
+            if not stopping:
+                time.sleep(max(0.0, simulation.config.update_interval_s - (time.monotonic() - started)))
+    except Exception:
+        logging.exception("simulation stopped after an error")
+        raise
+    finally:
+        producer.close()
+
+
+if __name__ == "__main__":
+    main()

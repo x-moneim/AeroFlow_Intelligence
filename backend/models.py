@@ -1,4 +1,4 @@
-"""Typed public response shapes. Data comes from published mart views in later phases."""
+"""Typed public response shapes for the published mart data."""
 
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal

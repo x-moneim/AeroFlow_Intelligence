@@ -1,15 +1,16 @@
 # AeroFlow Intelligence
 
-Shared foundation for a fictional airport data project. The existing V2 airport SVG, React/Vite frontend, FastAPI `/health` endpoint and idle Python simulation scaffold remain in place. Aircraft movement, Kafka production/consumption, weather ingestion, analytics jobs and dashboard pages are future work.
+Shared foundation for a fictional airport data project. The V2 airport SVG, React/Vite frontend and FastAPI `/health` endpoint remain in place. The simulator now generates and publishes its contracted events. Kafka consumption, weather ingestion, analytics jobs and dashboard pages are future work.
 
 ## Start the local foundation
 
 1. Copy `.env.example` to `.env` and replace every password and Airflow secret with a local value. Keep `.env` out of Git. Use URL-safe characters for `AEROFLOW_AIRFLOW_PASSWORD`, which appears in an Airflow connection URI.
-2. Start the default services and create the single configured topic:
+2. Start the broker, create the single configured topic, then start the remaining services:
 
 ```bash
-docker compose up --build -d
+docker compose up -d --wait kafka
 docker compose exec -T kafka sh /opt/aeroflow/create-topic.sh
+docker compose up --build -d
 docker compose ps
 curl -fsS http://127.0.0.1:8000/health
 ```
@@ -38,4 +39,4 @@ python3 tests/validate_contracts.py
 docker compose config --quiet
 ```
 
-The simulation event topic is `aeroflow.simulation.events.v1`, keyed by aircraft ID, with one partition and seven-day default retention. The topic script is safe to rerun. The API role reads only published `mart` views; the loader owns writes. Raw/quarantine files are local, and Airflow metadata uses a separate Postgres database/role. See the [integration guide](docs/integration.md) before implementing a producer, pipeline or API route.
+The simulation event topic is `aeroflow.simulation.events.v1`, keyed by aircraft ID, with one partition and seven-day default retention. The topic script is safe to rerun and sets broker append timestamps for retention; event envelopes retain their UTC simulation timestamps. The producer blocks on delivery and stops with an explicit error after bounded retries. It has no durable local outbox, so a crash during an unacknowledged send may require replay with downstream `event_id` deduplication. The API role reads only published `mart` views; the loader owns writes. Raw/quarantine files are local, and Airflow metadata uses a separate Postgres database/role. See the [integration guide](docs/integration.md) before implementing a consumer or API route.

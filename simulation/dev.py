@@ -1,5 +1,6 @@
-"""Restart the placeholder service when Python files change in development."""
+"""Restart the simulator on code changes and forward shutdown to its producer."""
 
+import signal
 import subprocess
 import sys
 import time
@@ -13,9 +14,17 @@ def sources() -> dict[Path, int]:
 if __name__ == "__main__":
     process = subprocess.Popen([sys.executable, "-u", "main.py"])
     previous = sources()
+    stopping = False
+
+    def stop(_signum, _frame) -> None:
+        global stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
 
     try:
-        while True:
+        while not stopping:
             time.sleep(1)
             current = sources()
             if current != previous:
@@ -28,4 +37,4 @@ if __name__ == "__main__":
     finally:
         if process.poll() is None:
             process.terminate()
-            process.wait()
+            process.wait(timeout=55)

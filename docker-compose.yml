@@ -63,12 +63,21 @@ services:
     build: ./simulation
     environment:
       SIMULATION_NAME: ${SIMULATION_NAME:-aeroflow-simulation}
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      KAFKA_TOPIC: aeroflow.simulation.events.v1
+      SIM_GENERATION_INTERVAL_S: ${SIM_GENERATION_INTERVAL_S:-60}
+      SIM_MOVEMENT_SPEED_MAP_UNITS_S: ${SIM_MOVEMENT_SPEED_MAP_UNITS_S:-80}
+      SIM_GATE_DURATION_S: ${SIM_GATE_DURATION_S:-20}
+      SIM_UPDATE_INTERVAL_S: ${SIM_UPDATE_INTERVAL_S:-1}
+      SIM_RANDOM_SEED: ${SIM_RANDOM_SEED:-1}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-aeroflow.simulation.events.v1}
+      KAFKA_MAX_ATTEMPTS: ${KAFKA_MAX_ATTEMPTS:-3}
+      KAFKA_DELIVERY_TIMEOUT_S: ${KAFKA_DELIVERY_TIMEOUT_S:-10}
+      KAFKA_RETRY_BACKOFF_S: ${KAFKA_RETRY_BACKOFF_S:-1}
     volumes:
       - ./simulation:/app
       - ./database/seed:/seed:ro
     command: python -u dev.py
+    stop_grace_period: 60s
     depends_on:
       kafka:
         condition: service_healthy
