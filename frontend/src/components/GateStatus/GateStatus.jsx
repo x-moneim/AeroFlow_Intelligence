@@ -9,6 +9,17 @@ const gateStates = new Map([
 
 const unknown = { label: 'Unknown', style: styles.unknown }
 
+export function GateStatusBadge({ status }) {
+  const state = gateStates.get(status) ?? unknown
+
+  return (
+    <span className={`${styles.badge} ${state.style}`}>
+      <span className={styles.dot} aria-hidden="true" />
+      {state.label}
+    </span>
+  )
+}
+
 export function GateStatusSummary({ gates }) {
   return (
     <section className={styles.summary} aria-label="Operational gate status">

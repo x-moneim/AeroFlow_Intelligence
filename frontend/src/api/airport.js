@@ -31,3 +31,21 @@ export async function fetchAirportReference(signal) {
 
   return data
 }
+
+export async function fetchAirportOverview(signal) {
+  const response = await fetch('/api/airport/overview', { signal, cache: 'no-store' })
+  if (response.status === 503) {
+    return null
+  }
+
+  if (!response.ok) {
+    throw new Error(`Airport overview request failed (${response.status})`)
+  }
+
+  const overview = await response.json()
+  if (typeof overview?.date !== 'string' || !Array.isArray(overview.gates) || !Array.isArray(overview.alerts)) {
+    throw new TypeError('Invalid airport overview response')
+  }
+
+  return overview
+}

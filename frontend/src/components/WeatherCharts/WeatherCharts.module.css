@@ -1,0 +1,67 @@
+.panel {
+  min-width: 0;
+  padding: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.heading span,
+.note,
+.empty {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.note,
+.empty {
+  margin: 0.5rem 0 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.chart {
+  min-width: 0;
+  padding: 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.375rem;
+}
+
+.chart h3 {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.plot {
+  height: 11rem;
+}
+
+.tooltip {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.375rem 0.625rem;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  color: var(--color-text);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}

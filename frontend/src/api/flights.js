@@ -1,10 +1,32 @@
-async function fetchFlightResource(path, signal) {
+async function fetchFlightResource(path, signal, allowUnavailable = false) {
   const response = await fetch(path, { signal, cache: 'no-store' })
+  if (allowUnavailable && response.status === 503) {
+    return null
+  }
+
   if (!response.ok) {
     throw new Error(`Flight request failed (${response.status})`)
   }
 
   return response.json()
+}
+
+export async function fetchFlights({ date, direction, status, airlineId }, signal) {
+  const query = new URLSearchParams({ direction })
+  if (date) query.set('date', date)
+  if (status) query.set('status', status)
+  if (airlineId) query.set('airline_id', airlineId)
+
+  const result = await fetchFlightResource(`/api/flights?${query}`, signal, true)
+  if (result === null) {
+    return null
+  }
+
+  if (!Array.isArray(result?.flights) || !Number.isInteger(result.total)) {
+    throw new TypeError('Invalid flight list response')
+  }
+
+  return result
 }
 
 export async function fetchFlightDetails(flightId, signal) {
