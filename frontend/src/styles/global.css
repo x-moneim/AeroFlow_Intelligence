@@ -1,0 +1,32 @@
+:root {
+  color-scheme: dark;
+  --color-background: #0b1120;
+  --color-surface: #131d2e;
+  --color-border: #263449;
+  --color-primary: #38bdf8;
+  --color-text: #f1f5f9;
+  --color-text-muted: #a9b7cb;
+  --color-success: #22c55e;
+  --color-warning: #eab308;
+  --color-critical: #ef4444;
+  --page-gutter: clamp(1rem, 4vw, 3rem);
+
+  font: 400 1rem / 1.5 system-ui, 'Segoe UI', sans-serif;
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}

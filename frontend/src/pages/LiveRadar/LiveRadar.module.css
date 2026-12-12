@@ -1,0 +1,44 @@
+.heading {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.message {
+  margin: 0;
+  padding: 1.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  color: var(--color-text-muted);
+}
+
+.operations {
+  margin-bottom: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+}
+
+.operations > section {
+  padding: 0.5rem 1rem;
+}
+
+.operations > section + section {
+  border-top: 1px solid var(--color-border);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+@media (min-width: 62rem) {
+  .workspace[data-has-selection='true'] {
+    grid-template-columns: minmax(0, 1fr) clamp(19rem, 27vw, 23rem);
+  }
+}
