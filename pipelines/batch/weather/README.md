@@ -2,16 +2,24 @@
 
 This is a one-shot batch job. It reads airport coordinates from
 `operational.airport`, requests current conditions and hourly history from the
-Open-Meteo Forecast API, validates normalized observations against
-`WeatherObservation` in `contracts/data/entities.schema.json`, archives source
-responses, quarantines rejected rows, and transactionally upserts accepted
-observations into `staging.weather` and `curated.weather_observations`.
+Open-Meteo Forecast API and archives each response body verbatim before
+decoding it. It then validates observations against `WeatherObservation` in
+`contracts/data/entities.schema.json` and transactionally upserts accepted rows
+into `staging.weather` and `curated.weather_observations`. The quarantine file
+records reasons and links rejected responses or observations to their archive.
 
 The existing `mart.v_weather_history` and `mart.v_weather_current` are regular
 views over curated observations, so they reflect each successful load without
 a refresh operation. Missing or stale current data remains `UNKNOWN` according
 to the existing view and backend contract. Repeated airport/timestamp rows are
 upserted and counted in `monitoring.pipeline_runs.duplicate_count`.
+
+The batch uses `WEATHER_MAX_AGE_MINUTES` (default 60), shared with the API.
+An airport whose latest eligible observation is stale has its records
+quarantined. Fresh airports also retain valid hourly history from the same
+response and use a valid current observation in preference to a same-hour row.
+An attempt with no fresh airport fails after archiving and recording its
+rejections. Earlier database observations remain available.
 
 Open-Meteo data are attributed as “Weather data: Open-Meteo.com, CC BY 4.0”.
 The free API terms limit use to non-commercial projects; the provider describes
@@ -21,37 +29,28 @@ before redistributing the data.
 
 ## Run once
 
-```powershell
+```bash
 docker compose --profile batch run --build --rm weather-batch
 ```
 
-The job is deliberately one-shot. On Windows, install the Task Scheduler task
-from an ordinary PowerShell session in the repository:
-
-```powershell
-.\pipelines\batch\weather\install-task.ps1
-Start-ScheduledTask -TaskName AeroFlow-WeatherBatch
-```
-
-The task runs at 00:10 and repeats every 30 minutes while the installing user
-is logged in. Docker Desktop must be running. Each invocation runs the weather
-job followed by the analytics facts quality-gated rebuild; output is appended
-to `storage/logs/scheduled-dataops-batch.log`. To remove the task, run
-`Unregister-ScheduledTask -TaskName AeroFlow-WeatherBatch -Confirm:$false`.
-Set `WEATHER_MAX_AGE_MINUTES` to change the freshness gate (default: 60).
-Airflow is not used for this schedule.
+The `weather_ingestion` Airflow DAG runs every 30 minutes. It caps eligible
+observations and evaluates freshness at the data interval end or fetch time,
+whichever comes first. A cleared task retains its original interval. Each
+attempt makes a new request to the rolling Open-Meteo Forecast API, so old
+intervals can fail when the relevant provider history is no longer available.
+One-shot runs evaluate freshness at fetch time.
 
 ## Outputs and checks
 
-- Raw API responses: `storage/raw/weather/`
-- Invalid normalized observations: `storage/quarantine/weather/`
+- Raw API response bodies: `storage/raw/weather/open-meteo-<run-id>-<airport-id>.json`
+- Rejected observations and response errors: `storage/quarantine/weather/weather-<run-id>.json`
 - Durable rows: `staging.weather`, `curated.weather_observations`
 - Run status, counts and timestamps: `monitoring.pipeline_runs`
 - Queryable BI/API observations: `mart.v_weather_current`, `mart.v_weather_history`
 
-Unit checks run with:
+Unit checks run with
 
-```powershell
+```bash
 python -m unittest discover -s tests -p test_weather_batch.py
 ```
 

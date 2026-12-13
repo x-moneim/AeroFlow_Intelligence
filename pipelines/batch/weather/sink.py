@@ -1,7 +1,6 @@
 """Transactional staging, curated and pipeline-run PostgreSQL writer."""
 
 import os
-import uuid
 from datetime import datetime, timezone
 
 import psycopg2
@@ -23,7 +22,7 @@ def connect():
     )
 
 
-def _run_sql(cur, run_id, started, status, count, rejected, duplicates, latest, error=None):
+def _run_sql(cur, run_id, started, interval, status, count, rejected, duplicates, latest, error=None):
     now = datetime.now(timezone.utc)
     cur.execute(
         """INSERT INTO monitoring.pipeline_runs
@@ -35,51 +34,43 @@ def _run_sql(cur, run_id, started, status, count, rejected, duplicates, latest, 
              processed_count=EXCLUDED.processed_count,rejected_count=EXCLUDED.rejected_count,
              duplicate_count=EXCLUDED.duplicate_count,
              latest_event_at=EXCLUDED.latest_event_at,error_message=EXCLUDED.error_message""",
-        (str(run_id), PIPELINE, started, started, started,
+        (str(run_id), PIPELINE, *interval, started,
          None if status == "RUNNING" else now, status, count, rejected, duplicates, latest, error),
     )
 
 
-def begin_run(run_id, started):
+def begin_run(run_id, started, interval):
     conn = connect()
     try:
         with conn, conn.cursor() as cur:
-            _run_sql(cur, run_id, started, "RUNNING", 0, 0, 0, None)
+            _run_sql(cur, run_id, started, interval, "RUNNING", 0, 0, 0, None)
     finally:
         conn.close()
 
 
-def finish_run(run_id, started, rows, rejected_count, error=None):
+def finish_run(run_id, started, interval, rows, rejected_count, latest=None, error=None):
     conn = connect()
     try:
-        with conn:
-            with conn.cursor() as cur:
-                if error:
-                    _run_sql(cur, run_id, started, "FAILED", 0, rejected_count, 0, None, error[:2000])
-                    return
-                stamps = [row["timestamp"] for row in rows]
-                interval_start = min(stamps, default=started)
-                interval_end = max(stamps, default=started)
-                duplicates = 0
-                # This yields a single DB transaction for staging, curated and metrics.
-                for row in rows:
-                    values = tuple(row[field] for field in FIELDS)
-                    cur.execute("SELECT 1 FROM staging.weather WHERE airport_id=%s AND timestamp=%s",
-                                (row["airport_id"], row["timestamp"]))
-                    duplicates += cur.fetchone() is not None
-                    for table in ("staging.weather", "curated.weather_observations"):
-                        cur.execute(
-                            f"""INSERT INTO {table} ({','.join(FIELDS)}) VALUES ({VALUE_MARKS})
-                                ON CONFLICT (airport_id,timestamp) DO UPDATE SET {UPSERT}""",
-                            values,
-                        )
-                now = datetime.now(timezone.utc)
-                cur.execute(
-                    """UPDATE monitoring.pipeline_runs SET interval_start=%s,interval_end=%s,
-                       finished_at=%s,status='SUCCEEDED',processed_count=%s,rejected_count=%s,
-                       duplicate_count=%s,latest_event_at=%s,error_message=NULL WHERE run_id=%s""",
-                    (interval_start, interval_end, now, len(rows), rejected_count, duplicates,
-                     interval_end if rows else None, str(run_id)),
-                )
+        with conn, conn.cursor() as cur:
+            if error is not None:
+                _run_sql(cur, run_id, started, interval, "FAILED", 0, rejected_count, 0, latest, error[:2000])
+                return
+            # Serialize writes with one-shot jobs so the duplicate count and upserts agree.
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s), 0)", (PIPELINE,))
+            duplicates = 0
+            latest = None
+            for row in rows:
+                values = tuple(row[field] for field in FIELDS)
+                stamp = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
+                latest = max(latest, stamp) if latest else stamp
+                cur.execute("SELECT 1 FROM staging.weather WHERE airport_id=%s AND timestamp=%s", values[:2])
+                duplicates += cur.fetchone() is not None
+                for table in ("staging.weather", "curated.weather_observations"):
+                    cur.execute(
+                        f"""INSERT INTO {table} ({','.join(FIELDS)}) VALUES ({VALUE_MARKS})
+                            ON CONFLICT (airport_id,timestamp) DO UPDATE SET {UPSERT}""",
+                        values,
+                    )
+            _run_sql(cur, run_id, started, interval, "SUCCEEDED", len(rows), rejected_count, duplicates, latest)
     finally:
         conn.close()

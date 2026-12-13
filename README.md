@@ -20,7 +20,22 @@ Kafka readiness creates the configured topic before the simulator and streaming 
 
 The streaming checkpoint and Ivy cache use named volumes. Raw and quarantine files are stored under `storage/`. Streaming and weather startup prepare their output directories before launching as the Spark user. When running from another worktree against the original project volumes, set `AEROFLOW_STORAGE_ROOT` to the original checkout's absolute `storage` path to keep writing to the same archives.
 
-The `orchestration` profile provides the Airflow API, scheduler and DAG processor with a separate metadata database. DAGs are pending. Render all profiles without starting services using `docker compose --profile '*' config --quiet`.
+## Schedule the batch pipelines
+
+Start the Airflow API, scheduler and DAG processor using their separate metadata database.
+Use the existing Compose project name and environment file when starting Airflow from an integration worktree.
+
+```bash
+docker compose --profile orchestration up -d airflow-api airflow-scheduler airflow-dag-processor
+```
+
+Open Airflow at `http://127.0.0.1:8081` and unpause `weather_ingestion` and `analytics_refresh`.
+Weather runs at :00 and :30 UTC. Analytics runs independently at :05 and :35 UTC. Each DAG allows one active run and two retries per task, two minutes apart. Both DAGs have automatic catchup disabled.
+To rerun a scheduled interval, clear its task in the original DAG run. Airflow uses that run's data interval for every attempt.
+
+If the previous Windows schedule was installed, remove it before enabling the DAGs using `Unregister-ScheduledTask -TaskName AeroFlow-WeatherBatch -Confirm:$false` in PowerShell.
+The one-shot `batch` services remain available for manual runs.
+Render all profiles without starting services using `docker compose --profile '*' config --quiet`.
 
 ### Upgrade an existing PostgreSQL volume
 

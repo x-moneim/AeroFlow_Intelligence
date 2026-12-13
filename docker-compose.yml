@@ -9,10 +9,21 @@ x-pipeline-image: &pipeline-image
   image: aeroflow-streaming:4.1.3
   build: ./pipelines/streaming
 
+x-batch-db: &batch-db
+  PGHOST: postgres
+  PGDATABASE: aeroflow
+  PGUSER: aeroflow_loader
+  PGPASSWORD: ${AEROFLOW_LOADER_PASSWORD:-}
+
+x-weather-batch: &weather-batch
+  <<: *batch-db
+  WEATHER_MAX_AGE_MINUTES: ${WEATHER_MAX_AGE_MINUTES:-60}
+  WEATHER_API_URL: ${WEATHER_API_URL:-https://api.open-meteo.com/v1/forecast}
+
 x-airflow-common: &airflow-common
   image: apache/airflow:3.3.0
   profiles: [orchestration]
-  environment:
+  environment: &airflow-environment
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
@@ -25,8 +36,8 @@ x-airflow-common: &airflow-common
     AIRFLOW_ADMIN_USERNAME: ${AIRFLOW_ADMIN_USERNAME:-admin}
     AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-}
   volumes:
-    - ./orchestration/dags:/opt/airflow/dags:ro
-    - airflow_logs:/opt/airflow/logs
+    - &airflow-dags ./orchestration/dags:/opt/airflow/dags:ro
+    - &airflow-logs airflow_logs:/opt/airflow/logs
   depends_on:
     postgres:
       condition: service_healthy
@@ -188,18 +199,12 @@ services:
     <<: *pipeline-image
     profiles: [batch]
     user: "0:0"
-    environment:
-      PGHOST: postgres
-      PGDATABASE: aeroflow
-      PGUSER: aeroflow_loader
-      PGPASSWORD: ${AEROFLOW_LOADER_PASSWORD:-}
-      WEATHER_MAX_AGE_MINUTES: ${WEATHER_MAX_AGE_MINUTES:-60}
-      WEATHER_API_URL: ${WEATHER_API_URL:-https://api.open-meteo.com/v1/forecast}
+    environment: *weather-batch
     volumes:
-      - ./pipelines/batch/weather:/opt/aeroflow/weather:ro
-      - ./contracts:/opt/aeroflow/contracts:ro
-      - ${AEROFLOW_STORAGE_ROOT:-./storage}/raw/weather:/storage/raw/weather
-      - ${AEROFLOW_STORAGE_ROOT:-./storage}/quarantine/weather:/storage/quarantine/weather
+      - &weather-code ./pipelines/batch/weather:/opt/aeroflow/weather:ro
+      - &batch-contracts ./contracts:/opt/aeroflow/contracts:ro
+      - &weather-raw ${AEROFLOW_STORAGE_ROOT:-./storage}/raw/weather:/storage/raw/weather
+      - &weather-quarantine ${AEROFLOW_STORAGE_ROOT:-./storage}/quarantine/weather:/storage/quarantine/weather
     entrypoint: ["/usr/local/bin/aeroflow-prepare-storage", "weather"]
     command: ["python3", "/opt/aeroflow/weather/run.py"]
     depends_on:
@@ -209,24 +214,34 @@ services:
   analytics-batch:
     <<: *pipeline-image
     profiles: [batch]
-    environment:
-      PGHOST: postgres
-      PGDATABASE: aeroflow
-      PGUSER: aeroflow_loader
-      PGPASSWORD: ${AEROFLOW_LOADER_PASSWORD:-}
+    environment: *batch-db
     volumes:
-      - ./pipelines/batch/analytics:/opt/aeroflow/analytics:ro
-    entrypoint: ["/bin/bash", "-lc"]
-    command: ["exec python3 /opt/aeroflow/analytics/run.py"]
+      - &analytics-code ./pipelines/batch/analytics:/opt/aeroflow/analytics:ro
+    entrypoint: ["python3", "/opt/aeroflow/analytics/run.py"]
+    command: []
     depends_on:
       postgres:
         condition: service_healthy
 
   airflow-init:
     <<: *airflow-common
-    entrypoint: ["/bin/bash", "-c"]
+    user: "0:0"
+    volumes:
+      - *airflow-logs
+      - *weather-raw
+      - *weather-quarantine
+    entrypoint: ["/bin/bash", "-ec"]
     command:
-      - 'test -n "$$AIRFLOW_ADMIN_PASSWORD" && airflow db migrate && (airflow users list | grep -q "$$AIRFLOW_ADMIN_USERNAME" || airflow users create --username "$$AIRFLOW_ADMIN_USERNAME" --password "$$AIRFLOW_ADMIN_PASSWORD" --firstname Local --lastname Admin --role Admin --email admin@local.invalid)'
+      - |
+        # Spark UID 185 owns the weather mounts. Airflow writes as a member of GID 0.
+        chown 185:0 /storage/raw/weather /storage/quarantine/weather
+        chmod ug+rwx /storage/raw/weather /storage/quarantine/weather
+        exec sudo -EH -u airflow /bin/bash -ec '
+          test -n "$$AIRFLOW_ADMIN_PASSWORD"
+          airflow db migrate
+          if ! airflow users list | grep -Fq -- "$$AIRFLOW_ADMIN_USERNAME"; then
+            airflow users create --username "$$AIRFLOW_ADMIN_USERNAME" --password "$$AIRFLOW_ADMIN_PASSWORD" --firstname Local --lastname Admin --role Admin --email admin@local.invalid
+          fi'
 
   airflow-api:
     <<: *airflow-common
@@ -247,6 +262,16 @@ services:
 
   airflow-scheduler:
     <<: *airflow-common
+    environment:
+      <<: [*airflow-environment, *weather-batch]
+    volumes:
+      - *airflow-dags
+      - *airflow-logs
+      - *weather-code
+      - *analytics-code
+      - *batch-contracts
+      - *weather-raw
+      - *weather-quarantine
     command: scheduler
     depends_on:
       postgres:

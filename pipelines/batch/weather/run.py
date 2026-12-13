@@ -5,10 +5,12 @@ import logging
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from pathlib import Path
+from urllib.parse import quote
 
-from provider import ATTRIBUTION, fetch_observations
+from provider import ATTRIBUTION, fetch_response, normalize_response
 from sink import begin_run, finish_run, connect
 from transform import validate_observations
 
@@ -16,14 +18,12 @@ from transform import validate_observations
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s %(message)s")
 LOG = logging.getLogger("aeroflow.weather_batch")
-ROOT = next(parent for parent in Path(__file__).resolve().parents if
-            (parent / "contracts" / "data" / "entities.schema.json").is_file())
 
 
-def _atomic_json(target: Path, payload) -> None:
+def _atomic_write(target: Path, contents: bytes) -> None:
     temp = target.with_suffix(".tmp")
-    with temp.open("w", encoding="utf-8", newline="\n") as stream:
-        stream.write(json.dumps(payload, ensure_ascii=False, default=str) + "\n")
+    with temp.open("wb") as stream:
+        stream.write(contents)
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(temp, target)
@@ -48,52 +48,81 @@ def airports() -> list[dict]:
 def main() -> int:
     run_id = uuid.uuid4()
     started = datetime.now(timezone.utc)
-    begin_run(run_id, started)
-    raw_dir = Path(os.getenv("WEATHER_RAW_DIR", "/storage/raw/weather"))
-    quarantine_dir = Path(os.getenv("WEATHER_QUARANTINE_DIR", "/storage/quarantine/weather"))
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    quarantine_dir.mkdir(parents=True, exist_ok=True)
-    rejected_count = 0
+    start_arg = os.getenv("BATCH_INTERVAL_START")
+    end_arg = os.getenv("BATCH_INTERVAL_END")
+    run_started = False
+    accepted, rejected = [], []
+    latest = None
     try:
-        raw_payloads, candidates = [], []
-        for airport in airports():
-            rows, payload = fetch_observations(airport["airport_id"], airport["latitude"],
-                                               airport["longitude"])
-            raw_payloads.append({"provider": ATTRIBUTION, "airport_id": airport["airport_id"],
-                                 "fetched_at": datetime.now(timezone.utc).isoformat(), "payload": payload})
-            candidates.extend(rows)
-        accepted, rejected = validate_observations(candidates)
-        rejected_count = len(rejected)
-
-        # A stale or future sample must not silently become the dashboard's latest weather.
-        now = datetime.now(timezone.utc)
+        if start_arg is None and end_arg is None:
+            interval = (started, started)
+        else:
+            if not start_arg or not end_arg:
+                raise ValueError("both weather interval bounds are required")
+            interval = tuple(datetime.fromisoformat(value.replace("Z", "+00:00"))
+                             for value in (start_arg, end_arg))
+            if any(value.utcoffset() is None for value in interval) or interval[0] > interval[1]:
+                raise ValueError("weather interval must be ordered and include time zone offsets")
+        begin_run(run_id, started, interval)
+        run_started = True
+        raw_dir = Path(os.getenv("WEATHER_RAW_DIR", "/storage/raw/weather"))
+        quarantine_dir = Path(os.getenv("WEATHER_QUARANTINE_DIR", "/storage/quarantine/weather"))
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        quarantine_dir.mkdir(parents=True, exist_ok=True)
         max_age = int(os.getenv("WEATHER_MAX_AGE_MINUTES", "60"))
-        latest_by_airport = {}
-        for row in accepted:
-            stamp = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
-            latest_by_airport[row["airport_id"]] = max(stamp, latest_by_airport.get(row["airport_id"], stamp))
-        if not latest_by_airport:
-            raise RuntimeError("weather provider returned no contract-valid observations")
-        stale = {airport_id: stamp.isoformat() for airport_id, stamp in latest_by_airport.items()
-                 if stamp > now or (now - stamp).total_seconds() > max_age * 60}
-        if stale:
-            raise RuntimeError(f"stale weather response; latest observations exceed {max_age} minutes: {stale}")
+        if max_age < 1:
+            raise ValueError("WEATHER_MAX_AGE_MINUTES must be positive")
 
-        # Archive source and rejected rows durably before the PostgreSQL transaction.
-        _atomic_json(raw_dir / f"open-meteo-{run_id}.json", raw_payloads)
+        for airport in airports():
+            airport_id = airport["airport_id"]
+            try:
+                status, body = fetch_response(airport["latitude"], airport["longitude"])
+            except (OSError, HTTPException) as error:
+                rejected.append({"airport_id": airport_id, "record": None,
+                                 "reason": f"provider_request_failed: {error}"})
+                continue
+
+            fetched_at = datetime.now(timezone.utc)
+            archive = f"open-meteo-{run_id}-{quote(airport_id, safe='')}.json"
+            _atomic_write(raw_dir / archive, body)
+            cutoff = min(fetched_at, interval[1]) if end_arg else fetched_at
+            rows, source_rejections = normalize_response(airport_id, status, body, cutoff, fetched_at)
+            valid, contract_rejections = validate_observations(rows)
+            airport_rejections = source_rejections + contract_rejections
+
+            observations = {}
+            for row in valid:
+                timestamp = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
+                observations.setdefault(timestamp, row)
+            if observations:
+                latest_at_airport = max(observations)
+                latest = max(latest, latest_at_airport) if latest else latest_at_airport
+                if cutoff - latest_at_airport > timedelta(minutes=max_age):
+                    reason = f"stale_response: latest observation exceeds {max_age} minutes at cutoff"
+                    airport_rejections.extend({"record": row, "reason": reason} for row in valid)
+                else:
+                    accepted.extend(observations[stamp] for stamp in sorted(observations))
+            elif not airport_rejections:
+                airport_rejections.append({"record": None, "reason": "no_observations_at_cutoff"})
+
+            rejected.extend(dict(row, airport_id=airport_id, raw_archive=archive)
+                            for row in airport_rejections)
         if rejected:
-            _atomic_json(quarantine_dir / f"weather-{run_id}.json", rejected)
-        finish_run(run_id, started, accepted, rejected_count)
-        LOG.info("weather batch committed run_id=%s extracted=%d accepted=%d rejected=%d latest=%s attribution=%s",
-                 run_id, len(candidates), len(accepted), len(rejected),
-                 max(latest_by_airport.values()).isoformat(), ATTRIBUTION)
+            contents = json.dumps(rejected, ensure_ascii=True, allow_nan=False) + "\n"
+            _atomic_write(quarantine_dir / f"weather-{run_id}.json", contents.encode("utf-8"))
+        if not accepted:
+            raise RuntimeError("weather batch found no fresh, contract-valid observations")
+        finish_run(run_id, started, interval, accepted, len(rejected))
+        LOG.info("weather batch committed run_id=%s accepted=%d rejected=%d attribution=%s",
+                 run_id, len(accepted), len(rejected), ATTRIBUTION)
         return 0
     except Exception as exc:
         LOG.exception("weather batch failed run_id=%s", run_id)
-        try:
-            finish_run(run_id, started, [], rejected_count, str(exc))
-        except Exception:
-            LOG.exception("could not persist weather batch failure run_id=%s", run_id)
+        if run_started:
+            try:
+                finish_run(run_id, started, interval, [], len(rejected), latest=latest, error=str(exc))
+            except Exception:
+                LOG.exception("could not persist weather batch failure run_id=%s", run_id)
         return 1
 
 

@@ -23,7 +23,11 @@ def validate_observations(rows: list[dict]) -> tuple[list[dict], list[dict]]:
         for field in ("temperature_c", "wind_speed_kmh", "wind_direction_deg", "visibility_km",
                       "precipitation_mm", "humidity_pct"):
             value = row.get(field)
-            if isinstance(value, float) and not math.isfinite(value):
+            try:
+                finite = not isinstance(value, (int, float)) or math.isfinite(value)
+            except OverflowError:
+                finite = False
+            if not finite:
                 reason = f"non_finite_value: {field}"
                 break
         if reason is None:
