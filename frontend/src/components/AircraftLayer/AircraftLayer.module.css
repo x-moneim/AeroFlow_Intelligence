@@ -1,0 +1,36 @@
+.layer {
+  stroke: var(--color-background);
+  stroke-width: 1px;
+  stroke-linejoin: round;
+}
+
+.marker {
+  cursor: pointer;
+}
+
+.ring {
+  pointer-events: all;
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2px;
+}
+
+.marker[aria-pressed='true'] .ring {
+  stroke: var(--color-primary);
+}
+
+.marker:focus-visible {
+  outline: none;
+}
+
+.marker:focus-visible .ring {
+  stroke: var(--color-text);
+}
+
+.airborne {
+  fill: var(--color-warning);
+}
+
+.ground {
+  fill: var(--color-success);
+}

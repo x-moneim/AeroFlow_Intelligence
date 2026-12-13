@@ -1,0 +1,61 @@
+.indicators,
+.counts,
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+.indicators {
+  justify-content: space-between;
+}
+
+.counts,
+.connection {
+  margin: 0;
+}
+
+.metric dt,
+.label,
+.note {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.metric dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.connection,
+.update {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+}
+
+.connected,
+.connecting,
+.reconnecting {
+  font-weight: 600;
+}
+
+.connected {
+  color: var(--color-success);
+}
+
+.connecting {
+  color: var(--color-primary);
+}
+
+.reconnecting {
+  color: var(--color-warning);
+}
+
+.update {
+  font-variant-numeric: tabular-nums;
+}

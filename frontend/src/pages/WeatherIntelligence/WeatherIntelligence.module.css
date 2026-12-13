@@ -1,0 +1,74 @@
+.heading {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.dashboard,
+.current,
+.exposure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 52rem) {
+  .current {
+    grid-template-columns: minmax(0, 2.5fr) minmax(15rem, 1fr);
+  }
+
+  .exposure {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.impact {
+  padding: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+}
+
+.impactHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.impactHeading h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.impactHeading span,
+.note {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.note {
+  margin: 0.5rem 0 0;
+}
+
+.impactMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 0.75rem 0 0;
+}
+
+.impactMetrics dt {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.impactMetrics dd {
+  margin: 0.125rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

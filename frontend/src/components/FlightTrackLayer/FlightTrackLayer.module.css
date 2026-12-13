@@ -1,0 +1,26 @@
+.layer {
+  pointer-events: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.planned {
+  color: var(--color-primary);
+  stroke: currentColor;
+  stroke-width: 4px;
+}
+
+polyline.planned {
+  stroke-dasharray: 8px 7px;
+}
+
+.recorded {
+  color: var(--color-warning);
+  stroke: currentColor;
+  stroke-width: 2px;
+}
+
+.layer circle {
+  fill: currentColor;
+}
