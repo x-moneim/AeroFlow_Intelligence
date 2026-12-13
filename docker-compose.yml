@@ -1,4 +1,6 @@
+
 # Local foundation. Streaming and Airflow profiles are idle/optional until jobs exist.
+
 x-airflow-common: &airflow-common
   image: apache/airflow:3.3.0
   profiles: [orchestration]
@@ -22,6 +24,7 @@ x-airflow-common: &airflow-common
       condition: service_healthy
 
 services:
+
   frontend:
     build: ./frontend
     ports:
@@ -71,7 +74,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
       KAFKA_TOPIC: ${KAFKA_TOPIC:-aeroflow.simulation.events.v1}
       KAFKA_MAX_ATTEMPTS: ${KAFKA_MAX_ATTEMPTS:-3}
-      KAFKA_DELIVERY_TIMEOUT_S: ${KAFKA_DELIVERY_TIMEOUT_S:-10}
+      KAFKA_DELIVERY_TIMEOUT_S: ${KAFKA_DELIVERY_TIMEOUT_S:-30}
       KAFKA_RETRY_BACKOFF_S: ${KAFKA_RETRY_BACKOFF_S:-1}
     volumes:
       - ./simulation:/app
@@ -95,6 +98,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./database/migrations/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
       - ./database/migrations/002_views.sql:/docker-entrypoint-initdb.d/002_views.sql:ro
+      - ./database/migrations/003_event_entity_trigger_guard.sql:/docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql:ro
       - ./database/seed/seed.sql:/docker-entrypoint-initdb.d/003_seed.sql:ro
       - ./database/seed:/seed:ro
     healthcheck:
@@ -127,14 +131,19 @@ services:
       - ./infrastructure/kafka/create-topic.sh:/opt/aeroflow/create-topic.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1"]
-      interval: 15s
-      timeout: 10s
-      retries: 12
-      start_period: 20s
+      interval: 60s
+      timeout: 60s
+      retries: 3
+      start_period: 30s
 
   streaming:
-    image: spark:4.1.3-scala2.13-java17-python3-ubuntu
+    image: aeroflow-streaming:4.1.3
+    build:
+      context: .
+      dockerfile: pipelines/streaming/Dockerfile
     profiles: [streaming]
+    restart: unless-stopped
+    user: "0:0"
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KAFKA_TOPIC: aeroflow.simulation.events.v1
@@ -146,22 +155,68 @@ services:
       PGPASSWORD: ${AEROFLOW_LOADER_PASSWORD:-}
     volumes:
       - ./pipelines/streaming:/opt/aeroflow/streaming:ro
+      - ./contracts:/opt/aeroflow/contracts:ro
       - ./database/seed:/seed:ro
       - ./storage/raw:/storage/raw
       - ./storage/quarantine:/storage/quarantine
       - streaming_checkpoints:/checkpoints
+      - streaming_ivy:/opt/ivy
     entrypoint: ["/bin/bash", "-lc"]
-    command: ["echo 'Streaming worker image ready; pipeline not implemented'; sleep infinity"]
+    command: ["chown -R 185:185 /checkpoints && exec su spark -s /bin/bash -c \"exec /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.jars.ivy=/opt/ivy --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.1.3 /opt/aeroflow/streaming/run.py\""]
     depends_on:
       kafka:
         condition: service_healthy
       postgres:
         condition: service_healthy
 
+  weather-batch:
+    image: aeroflow-streaming:4.1.3
+    build:
+      context: .
+      dockerfile: pipelines/streaming/Dockerfile
+    profiles: [batch]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: aeroflow
+      PGUSER: aeroflow_loader
+      PGPASSWORD: ${AEROFLOW_LOADER_PASSWORD:-}
+      WEATHER_MAX_AGE_MINUTES: ${WEATHER_MAX_AGE_MINUTES:-60}
+      WEATHER_API_URL: ${WEATHER_API_URL:-https://api.open-meteo.com/v1/forecast}
+    volumes:
+      - ./pipelines/batch/weather:/opt/aeroflow/weather:ro
+      - ./contracts:/opt/aeroflow/contracts:ro
+      - ./storage/raw:/storage/raw
+      - ./storage/quarantine:/storage/quarantine
+    entrypoint: ["/bin/bash", "-lc"]
+    command: ["exec python3 /opt/aeroflow/weather/run.py"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  analytics-batch:
+    image: aeroflow-streaming:4.1.3
+    build:
+      context: .
+      dockerfile: pipelines/streaming/Dockerfile
+    profiles: [batch]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: aeroflow
+      PGUSER: aeroflow_loader
+      PGPASSWORD: ${AEROFLOW_LOADER_PASSWORD:-}
+    volumes:
+      - ./pipelines/batch/analytics:/opt/aeroflow/analytics:ro
+    entrypoint: ["/bin/bash", "-lc"]
+    command: ["exec python3 /opt/aeroflow/analytics/run.py"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   airflow-init:
     <<: *airflow-common
     entrypoint: ["/bin/bash", "-c"]
-    command: ['test -n "$$AIRFLOW_ADMIN_PASSWORD" && airflow db migrate && (airflow users list | grep -q "$$AIRFLOW_ADMIN_USERNAME" || airflow users create --username "$$AIRFLOW_ADMIN_USERNAME" --password "$$AIRFLOW_ADMIN_PASSWORD" --firstname Local --lastname Admin --role Admin --email admin@local.invalid)']
+    command:
+      - 'test -n "$$AIRFLOW_ADMIN_PASSWORD" && airflow db migrate && (airflow users list | grep -q "$$AIRFLOW_ADMIN_USERNAME" || airflow users create --username "$$AIRFLOW_ADMIN_USERNAME" --password "$$AIRFLOW_ADMIN_PASSWORD" --firstname Local --lastname Admin --role Admin --email admin@local.invalid)'
 
   airflow-api:
     <<: *airflow-common
@@ -217,4 +272,5 @@ volumes:
   postgres_data:
   kafka_data:
   streaming_checkpoints:
+  streaming_ivy:
   airflow_logs:

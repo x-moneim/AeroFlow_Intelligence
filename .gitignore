@@ -9,3 +9,5 @@ storage/quarantine/*
 !storage/incoming/.gitkeep
 !storage/raw/.gitkeep
 !storage/quarantine/.gitkeep
+
+storage/logs/
