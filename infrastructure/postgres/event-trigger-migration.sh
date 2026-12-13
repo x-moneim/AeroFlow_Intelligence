@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+server_ready() {
+    # The image's temporary init server has no TCP listener.
+    pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t 1
+}
+
+sql() {
+    psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
+}
+
+case "${1:-}" in
+    apply)
+        attempts=0
+        until server_ready; do
+            attempts=$((attempts + 1))
+            if [ "$attempts" -ge 90 ]; then
+                printf 'PostgreSQL did not become ready for migration 003.\n' >&2
+                exit 1
+            fi
+            sleep 1
+        done
+        sql -f /docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql
+        ;;
+    check)
+        server_ready
+        applied=$(sql -Atc "SELECT obj_description(to_regprocedure('curated.check_event_entity()'), 'pg_proc') = 'aeroflow:003_event_entity_trigger_guard'")
+        [ "$applied" = "t" ]
+        ;;
+    *)
+        printf 'Expected apply or check.\n' >&2
+        exit 2
+        ;;
+esac

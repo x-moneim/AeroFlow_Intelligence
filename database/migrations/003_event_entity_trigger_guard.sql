@@ -1,7 +1,16 @@
 
+\set ON_ERROR_STOP on
+
 -- Validate shared event metadata for aircraft_tracking and flight_events.
 -- Read tracking-only fields through JSON to avoid accessing missing fields
 -- on curated.flight_events.
+
+BEGIN;
+-- Serialize init, startup hook and manual invocation of this migration.
+SELECT pg_advisory_xact_lock(173932001, 3);
+SELECT obj_description(to_regprocedure('curated.check_event_entity()'), 'pg_proc')
+    IS DISTINCT FROM 'aeroflow:003_event_entity_trigger_guard' AS apply_migration \gset
+\if :apply_migration
 
 CREATE OR REPLACE FUNCTION curated.check_event_entity()
 RETURNS trigger
@@ -72,3 +81,7 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+COMMENT ON FUNCTION curated.check_event_entity() IS 'aeroflow:003_event_entity_trigger_guard';
+\endif
+COMMIT;

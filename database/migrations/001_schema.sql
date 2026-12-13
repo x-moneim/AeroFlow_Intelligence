@@ -176,10 +176,10 @@ BEGIN
      OR stored.sequence IS DISTINCT FROM NEW.sequence OR stored.timestamp IS DISTINCT FROM NEW.timestamp THEN
     RAISE EXCEPTION 'curated event metadata differs from staging event';
   END IF;
-  IF TG_TABLE_NAME='aircraft_tracking' AND (to_jsonb(NEW)->>'path_distance') IS NOT NULL THEN
+  IF TG_TABLE_NAME='aircraft_tracking' AND NEW.path_distance IS NOT NULL THEN
     SELECT (definition->>'length')::double precision INTO route_length FROM operational.paths
       WHERE path_id=NEW.path_id AND variant=NEW.path_variant;
-    IF route_length IS NULL OR (to_jsonb(NEW)->>'path_distance')::double precision > route_length THEN
+    IF route_length IS NULL OR NEW.path_distance > route_length THEN
       RAISE EXCEPTION 'path_distance exceeds selected path geometry';
     END IF;
   END IF;
