@@ -59,11 +59,12 @@
 }
 
 .tabs button:hover {
-  background: var(--color-border);
+  background: var(--color-surface-raised);
   color: var(--color-text);
 }
 
 .tabs button[aria-selected='true'] {
+  background: var(--color-text);
   border-color: var(--color-primary);
-  color: var(--color-primary);
+  color: var(--color-inverse);
 }

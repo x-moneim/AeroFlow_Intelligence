@@ -5,47 +5,46 @@ const refreshIntervalMs = 60_000
 const loading = { status: 'loading', data: null }
 const unavailable = { status: 'error', data: null }
 
-export function useWeather() {
-  const [current, setCurrent] = useState(loading)
-  const [history, setHistory] = useState(loading)
+function useWeatherResource(request) {
+  const [result, setResult] = useState(loading)
 
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
 
-    function startPolling(request, setResult) {
-      let timer
+    let timer
 
-      async function refresh() {
-        try {
-          const result = await request(signal)
-          if (!signal.aborted) {
-            setResult({ status: 'ready', ...result })
-          }
-        } catch {
-          if (!signal.aborted) {
-            setResult(unavailable)
-          }
-        }
-
+    async function refresh() {
+      try {
+        const response = await request(signal)
         if (!signal.aborted) {
-          timer = window.setTimeout(refresh, refreshIntervalMs)
+          setResult({ status: 'ready', ...response })
+        }
+      } catch {
+        if (!signal.aborted) {
+          setResult(unavailable)
         }
       }
 
-      refresh()
-      return () => window.clearTimeout(timer)
+      if (!signal.aborted) {
+        timer = window.setTimeout(refresh, refreshIntervalMs)
+      }
     }
 
-    const stopCurrent = startPolling(fetchCurrentWeather, setCurrent)
-    const stopHistory = startPolling(fetchWeatherHistory, setHistory)
-
+    refresh()
     return () => {
       controller.abort()
-      stopCurrent()
-      stopHistory()
+      window.clearTimeout(timer)
     }
-  }, [])
+  }, [request])
 
-  return { current, history }
+  return result
+}
+
+export function useCurrentWeather() {
+  return useWeatherResource(fetchCurrentWeather)
+}
+
+export function useWeather() {
+  return { current: useCurrentWeather(), history: useWeatherResource(fetchWeatherHistory) }
 }

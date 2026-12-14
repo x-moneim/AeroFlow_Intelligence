@@ -1,4 +1,6 @@
 import { Link, NavLink, Outlet, useMatch } from 'react-router'
+import WeatherEnforcementToggle from '../components/WeatherEnforcementToggle/WeatherEnforcementToggle.jsx'
+import { useWeatherEnforcement } from '../hooks/useWeatherEnforcement.js'
 import styles from './AppLayout.module.css'
 
 const navigation = [
@@ -10,6 +12,7 @@ const navigation = [
 
 export default function AppLayout() {
   const isRadar = Boolean(useMatch('/'))
+  const weatherEnforcement = useWeatherEnforcement()
 
   return (
     <div className={isRadar ? styles.radarLayout : undefined}>
@@ -25,10 +28,11 @@ export default function AppLayout() {
               </NavLink>
             ))}
           </nav>
+          <WeatherEnforcementToggle className={styles.weatherControl} setting={weatherEnforcement} />
         </div>
       </header>
       <main className={isRadar ? styles.radarMain : styles.main}>
-        <Outlet />
+        <Outlet context={weatherEnforcement} />
       </main>
     </div>
   )

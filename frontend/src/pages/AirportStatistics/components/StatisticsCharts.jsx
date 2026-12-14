@@ -78,7 +78,7 @@ function TrafficChart({ title, hint, data, field, tickFormatter, labelFormatter,
                 name="Departures"
                 dataKey="departures"
                 stackId="traffic"
-                fill="var(--color-success)"
+                fill="var(--color-text)"
                 maxBarSize={26}
                 isAnimationActive={false}
               />
@@ -134,7 +134,7 @@ export function DelayReasons({ reasons }) {
               <Bar
                 name="Delayed flights"
                 dataKey="flight_count"
-                fill="var(--color-warning)"
+                fill="var(--color-accent)"
                 maxBarSize={22}
                 isAnimationActive={false}
               />

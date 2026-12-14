@@ -16,7 +16,7 @@
 }
 
 .marker[aria-pressed='true'] .ring {
-  stroke: var(--color-primary);
+  stroke: var(--color-operational-info);
 }
 
 .marker:focus-visible {

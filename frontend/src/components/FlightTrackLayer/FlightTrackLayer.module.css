@@ -6,7 +6,7 @@
 }
 
 .planned {
-  color: var(--color-primary);
+  color: var(--color-operational-info);
   stroke: currentColor;
   stroke-width: 4px;
 }

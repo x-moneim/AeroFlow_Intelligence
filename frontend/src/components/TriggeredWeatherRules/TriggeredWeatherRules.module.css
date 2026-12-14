@@ -42,6 +42,10 @@
   font-size: 0.75rem;
 }
 
+.table thead th {
+  background: var(--color-surface-raised);
+}
+
 .ruleId {
   display: block;
   font-weight: 400;

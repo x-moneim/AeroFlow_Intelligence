@@ -1,3 +1,32 @@
+.radar {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.weatherStatus:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.75rem;
+  padding: 0.5rem var(--page-gutter);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.weatherStatus strong {
+  color: var(--color-primary);
+  font-weight: 650;
+}
+
+.weatherStatus[data-level='hold'] strong,
+.weatherStatus[data-level='bypassed'] strong {
+  color: var(--color-accent);
+}
+
 .workspace {
   --overlay-gap: clamp(0.5rem, 1.3vw, 1rem);
   --overlay-shadow: 0 6px 24px rgb(0 0 0 / 30%);
@@ -81,7 +110,7 @@
 }
 
 .aircraftRow:hover {
-  background: var(--color-background);
+  background: var(--color-surface-raised);
 }
 
 .aircraftRow[aria-pressed='true'] {
@@ -122,7 +151,7 @@
   font-size: 0.75rem;
 }
 
-.aircraftStatus[data-status='IN_PROGRESS'] { color: var(--color-primary); }
+.aircraftStatus[data-status='IN_PROGRESS'] { color: var(--color-operational-info); }
 .aircraftStatus[data-status='COMPLETED'] { color: var(--color-success); }
 .aircraftStatus[data-status='CANCELLED'] { color: var(--color-critical); }
 

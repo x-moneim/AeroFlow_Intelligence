@@ -1,11 +1,16 @@
 :root {
   color-scheme: dark;
-  --color-background: #0b1120;
-  --color-surface: #131d2e;
-  --color-border: #263449;
-  --color-primary: #38bdf8;
-  --color-text: #f1f5f9;
-  --color-text-muted: #a9b7cb;
+  --color-background: #000;
+  --color-surface: #101010;
+  --color-surface-raised: #1b1b1b;
+  --color-border: #51332c;
+  --color-control-border: #a55b45;
+  --color-primary: #ff9b62;
+  --color-accent: #ff6659;
+  --color-text: #fff;
+  --color-text-muted: #bdbdbd;
+  --color-inverse: #0b0b0b;
+  --color-operational-info: #38bdf8;
   --color-success: #22c55e;
   --color-warning: #eab308;
   --color-critical: #ef4444;

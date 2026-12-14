@@ -64,7 +64,7 @@
 }
 
 .occupied {
-  --gate-color: var(--color-primary);
+  --gate-color: var(--color-operational-info);
 }
 
 .conflict {

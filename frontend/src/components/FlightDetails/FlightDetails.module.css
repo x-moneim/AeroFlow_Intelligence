@@ -46,7 +46,7 @@
 }
 
 .close:hover {
-  background: var(--color-border);
+  background: var(--color-surface-raised);
 }
 
 .body {
@@ -117,5 +117,5 @@
 
 .planned {
   border-top-style: dashed;
-  border-top-color: var(--color-primary);
+  border-top-color: var(--color-operational-info);
 }
