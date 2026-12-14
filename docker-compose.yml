@@ -120,6 +120,7 @@ services:
       - ./database/migrations/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
       - ./database/migrations/002_views.sql:/docker-entrypoint-initdb.d/002_views.sql:ro
       - ./database/migrations/003_event_entity_trigger_guard.sql:/docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql:ro
+      - ./database/migrations/004_radar_snapshot_watermark.sql:/opt/aeroflow/004_radar_snapshot_watermark.sql:ro
       - ./database/seed/seed.sql:/docker-entrypoint-initdb.d/004_seed.sql:ro
       - ./database/seed:/seed:ro
       - ./infrastructure/postgres/event-trigger-migration.sh:/opt/aeroflow/event-trigger-migration.sh:ro

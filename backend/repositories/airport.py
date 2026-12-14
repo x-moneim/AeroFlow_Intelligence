@@ -10,9 +10,16 @@ def layout(connection: Connection[DictRow]) -> DictRow | None:
     """).fetchone()
 
 
+def radar_metadata(connection: Connection[DictRow]) -> DictRow | None:
+    return connection.execute("""
+        SELECT simulation_id, last_sequence, updated_at
+        FROM mart.v_radar_snapshot_metadata
+    """).fetchone()
+
+
 def radar_aircraft(connection: Connection[DictRow]) -> list[DictRow]:
     return connection.execute("""
-        SELECT simulation_id, aircraft_id, flight_id, x, y, heading_deg, altitude_m,
+        SELECT aircraft_id, flight_id, x, y, heading_deg, altitude_m,
                speed_kmh, flight_phase, on_ground, path_id, path_variant, path_distance,
                gate_id, timestamp
         FROM mart.v_radar_aircraft

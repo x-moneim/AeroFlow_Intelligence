@@ -39,7 +39,7 @@ Render all profiles without starting services using `docker compose --profile '*
 
 ### Upgrade an existing PostgreSQL volume
 
-Use the same Compose project name and credentials as the existing deployment. Compose applies migration 003 on startup and waits for it before starting database-dependent services. Empty volumes run schema and view initialization, migration 003 and seeding in order. Existing volumes run only the forward migration. The migration updates the trigger function in one transaction and can be reapplied safely.
+Use the same Compose project name and credentials as the existing deployment. Empty volumes run schema and view initialization, migration 003 and seeding in order. On startup, Compose applies migrations 003 and 004 to both new and existing volumes and checks them before starting database-dependent services. Migration 004 publishes radar snapshot metadata without changing stored data. Both migrations can be reapplied safely.
 
 ```bash
 docker compose up -d --wait postgres

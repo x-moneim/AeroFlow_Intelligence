@@ -3,7 +3,7 @@ from psycopg.rows import DictRow
 
 from database import read_transaction
 from errors import DataUnavailable
-from models import AirportAlert, AirportOverviewResponse, AirportResponse, GateState, RadarResponse, TrackingAt
+from models import AirportAlert, AirportOverviewResponse, AirportResponse, GateState, RadarResponse
 from repositories import airport as repository
 
 
@@ -21,19 +21,15 @@ def airport() -> AirportResponse:
 
 def radar() -> RadarResponse:
     with read_transaction() as connection:
-        rows = repository.radar_aircraft(connection)
+        metadata = repository.radar_metadata(connection) or {
+            "simulation_id": None,
+            "last_sequence": None,
+            "updated_at": None,
+        }
+        aircraft = repository.radar_aircraft(connection)
         gates = repository.gates(connection)
 
-    # The visible-aircraft mart provides run IDs, but no run watermark or sequence.
-    simulation_id = rows[0]["simulation_id"] if rows else None
-    return RadarResponse(
-        simulation_id=simulation_id,
-        last_sequence=None,
-        updated_at=max((row["timestamp"] for row in rows), default=None),
-        aircraft=[TrackingAt.model_validate({key: value for key, value in row.items() if key != "simulation_id"})
-                  for row in rows],
-        gates=gates,
-    )
+    return RadarResponse(**metadata, aircraft=aircraft, gates=gates)
 
 
 def overview() -> AirportOverviewResponse:

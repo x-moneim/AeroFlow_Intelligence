@@ -16,16 +16,19 @@ case "${1:-}" in
         until server_ready; do
             attempts=$((attempts + 1))
             if [ "$attempts" -ge 90 ]; then
-                printf 'PostgreSQL did not become ready for migration 003.\n' >&2
+                printf 'PostgreSQL did not become ready for migrations.\n' >&2
                 exit 1
             fi
             sleep 1
         done
-        sql -f /docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql
+        sql -f /docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql \
+            -f /opt/aeroflow/004_radar_snapshot_watermark.sql
         ;;
     check)
         server_ready
-        applied=$(sql -Atc "SELECT obj_description(to_regprocedure('curated.check_event_entity()'), 'pg_proc') = 'aeroflow:003_event_entity_trigger_guard'")
+        applied=$(sql -Atc "
+            SELECT obj_description(to_regprocedure('curated.check_event_entity()'), 'pg_proc') = 'aeroflow:003_event_entity_trigger_guard'
+                AND to_regclass('mart.v_radar_snapshot_metadata') IS NOT NULL")
         [ "$applied" = "t" ]
         ;;
     *)
