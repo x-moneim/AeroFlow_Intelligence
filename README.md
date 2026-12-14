@@ -1,66 +1,92 @@
 # AeroFlow Intelligence
 
-Fictional airport data project with a Kafka simulator, Spark consumer, PostgreSQL marts, FastAPI read API and React frontend. The batch profile provides one-shot weather and analytics jobs.
+AeroFlow is a local academic data platform for a fictional airport. It combines simulated aircraft events with Open-Meteo weather observations and publishes a live radar, weather intelligence, an airport overview and historical statistics.
 
-## Start the local foundation
+## Architecture
 
-1. Use Docker Compose 2.30 or later for the PostgreSQL startup hook.
-2. Copy `.env.example` to `.env` and replace every password and Airflow secret with a local value. Keep `.env` out of Git. Use URL-safe characters for `AEROFLOW_AIRFLOW_PASSWORD`, which appears in an Airflow connection URI.
-3. Start the core services and streaming worker.
+| Stage | Implementation |
+| --- | --- |
+| Collect | A Python simulator generates aircraft, flights, positions and lifecycle events using the versioned V2 airport layout. A Python batch job fetches current and hourly observations from Open-Meteo. |
+| Ingest | Kafka 4.1.2 in single-node KRaft mode carries one simulation topic. Spark Structured Streaming 4.1.3 validates and persists Kafka microbatches. The weather batch archives and validates API responses. |
+| Store | Local files hold raw records and quarantine entries. PostgreSQL 16.11 separates reference and operational data, accepted input, curated records, analytics facts, monitoring and published views. |
+| Compute | PostgreSQL views derive live airport and weather state. A SQL batch rebuilds flight and gate facts after a quality gate. Airflow 3.3.0 with LocalExecutor schedules weather and analytics independently. |
+| Consume | FastAPI on Python 3.12 serves REST and full WebSocket snapshots from published views. React 19 and Vite 8 render the four pages, with D3 for map navigation and Recharts for charts. |
+
+The simulator sends events through Kafka and polls published weather operation decisions through the API. The browser uses REST and WebSocket through the Vite proxy. See the [integration guide](docs/integration.md) for the data flow, schemas, component ownership, ADRs and KPI lineage.
+
+## Prerequisites
+
+- Docker Engine or Docker Desktop with Compose 2.30 or later for the PostgreSQL startup hook.
+- Network access to fetch container images, build dependencies and the Spark Kafka connector on first use, and to reach Open-Meteo for weather ingestion.
+- Writable storage for bind mounts and Docker volumes. The base stack includes Kafka and a Spark JVM. Airflow adds an API server, scheduler and DAG processor, so enable it when scheduling is needed.
+
+Copy [`.env.example`](.env.example) to `.env` if you have no existing configuration. Replace the password and secret placeholders, use a generated Airflow Fernet key and JWT secret, and keep `.env` out of Git. Use a URL-safe `AEROFLOW_AIRFLOW_PASSWORD` because Compose inserts it into the metadata connection URI. Reuse the existing credentials and Compose project name when opening an existing PostgreSQL volume.
+
+## Start with live data
+
+Run from the repository root. Load weather before starting the simulator so it can receive a published operation decision. Fresh weather may still produce a hold under the seeded academic rules.
 
 ```bash
-docker compose --profile streaming up --build -d --wait
+docker compose --profile streaming up -d --build --wait postgres kafka backend frontend streaming
+docker compose --profile batch run --rm weather-batch
+docker compose up -d --build simulation
 docker compose ps
 curl -fsS http://127.0.0.1:8000/health
 ```
 
-Open the frontend at `http://127.0.0.1:5173` by default. Postgres and Kafka stay on the Compose network. The frontend, backend and Airflow API bind to localhost, with Airflow on port `8081` by default. Set `AIRFLOW_PORT=8081` in an older `.env` that still specifies `8080` where that port is occupied.
+After flights have streamed and aircraft have reached the gates, publish historical statistics.
 
-Kafka readiness creates the configured topic before the simulator and streaming worker start. The topic setup, producer and consumer share `KAFKA_BOOTSTRAP_SERVERS` and `KAFKA_TOPIC`. After changing retention on an existing topic, run `docker compose exec -T kafka sh /opt/aeroflow/create-topic.sh` to apply it. Set `WEATHER_MAX_AGE_MINUTES` to configure both the weather batch and the API freshness checks.
+```bash
+docker compose --profile batch run --rm analytics-batch
+```
 
-The streaming checkpoint and Ivy cache use named volumes. Raw and quarantine files are stored under `storage/`. Streaming and weather startup prepare their output directories before launching as the Spark user. When running from another worktree against the original project volumes, set `AEROFLOW_STORAGE_ROOT` to the original checkout's absolute `storage` path to keep writing to the same archives.
+Open the frontend, then select an aircraft to see details and the planned and recorded tracks. Open Airport Statistics after the analytics job succeeds. Substitute your configured backend host port in the health command if it differs from 8000. The health endpoint checks HTTP liveness. Use `/api/radar/aircraft`, `/api/weather/current` or the UI to check published data.
 
-## Schedule the batch pipelines
+| Service | Default access | Configuration |
+| --- | --- | --- |
+| Frontend | `http://127.0.0.1:5173` | `FRONTEND_PORT` |
+| FastAPI | `http://127.0.0.1:8000` with interactive API docs at `/docs` | `BACKEND_PORT` |
+| Airflow UI/API | `http://127.0.0.1:8081` when orchestration is enabled | `AIRFLOW_PORT` |
+| PostgreSQL and Kafka | `postgres:5432` and `kafka:9092` on the Compose network | Internal service addresses in [Compose](docker-compose.yml) |
 
-Start the Airflow API, scheduler and DAG processor using their separate metadata database.
-Use the existing Compose project name and environment file when starting Airflow from an integration worktree.
+The host defaults above are the committed configuration. Set unused host ports in `.env` or the shell if other projects are running. `VITE_API_BASE_URL` defaults to `http://localhost:8000`. With that loopback URL in Compose, Vite proxies `/api` and `/ws/live` to the internal backend at `backend:8000`.
+
+| Settings | Use |
+| --- | --- |
+| `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC`, `KAFKA_RETENTION_MS` | Shared broker/topic configuration. The default topic is `aeroflow.simulation.events.v1` and retention is seven days. |
+| `SIM_GENERATION_INTERVAL_S`, `SIM_UPDATE_INTERVAL_S`, `SIM_MOVEMENT_SPEED_MAP_UNITS_S`, `SIM_GATE_DURATION_S`, `SIM_RANDOM_SEED` | Flight generation, tick cadence, movement, gate dwell and repeatable random choices. |
+| `SIM_WEATHER_API_URL`, `SIM_WEATHER_POLL_INTERVAL_S`, `SIM_WEATHER_REQUEST_TIMEOUT_S` | Simulator access to published weather decisions. |
+| `WEATHER_API_URL`, `WEATHER_MAX_AGE_MINUTES` | Weather provider URL and freshness limit. The default provider is Open-Meteo and the default limit is 60 minutes in both batch and API. |
+| `AEROFLOW_STORAGE_ROOT` | Root for file archives and quarantine, defaulting to `./storage`. Set an absolute path when using another worktree with the same archives. |
+
+Kafka readiness creates the missing topic before dependent services start. After changing `KAFKA_RETENTION_MS`, recreate Kafka with the new environment and run `docker compose exec -T kafka sh /opt/aeroflow/create-topic.sh` to apply the settings to the existing topic. Keep the existing Kafka volume.
+
+## Schedule and rerun batches
 
 ```bash
 docker compose --profile orchestration up -d airflow-api airflow-scheduler airflow-dag-processor
+docker compose --profile orchestration ps
 ```
 
-Open Airflow at `http://127.0.0.1:8081` and unpause `weather_ingestion` and `analytics_refresh`.
-Weather runs at :00 and :30 UTC. Analytics runs independently at :05 and :35 UTC. Each DAG allows one active run and two retries per task, two minutes apart. Both DAGs have automatic catchup disabled.
-To rerun a scheduled interval, clear its task in the original DAG run. Airflow uses that run's data interval for every attempt.
+Compose initializes Airflow's separate metadata database and local admin user. Sign in with the configured credentials and unpause `weather_ingestion` and `analytics_refresh`. Weather runs at :00 and :30 UTC, and analytics runs at :05 and :35 UTC. Each DAG allows one active run and gives a failed task up to two retries, two minutes apart. Automatic catchup is disabled. If the older Windows scheduled task was installed, remove it before unpausing weather ingestion.
 
-If the previous Windows schedule was installed, remove it before enabling the DAGs using `Unregister-ScheduledTask -TaskName AeroFlow-WeatherBatch -Confirm:$false` in PowerShell.
-The one-shot `batch` services remain available for manual runs.
-Render all profiles without starting services using `docker compose --profile '*' config --quiet`.
+For a same-interval rerun, clear the task in its original Airflow run. For manual jobs and recovery details, see the [weather batch](pipelines/batch/weather/README.md), [analytics batch](pipelines/batch/analytics/README.md) and [recovery guide](docs/integration.md#failure-recovery-and-reruns).
 
-### Upgrade an existing PostgreSQL volume
+## Upgrade or stop safely
 
-Use the same Compose project name and credentials as the existing deployment. Empty volumes run schema and view initialization, migration 003 and seeding in order. On startup, Compose applies migrations 003 and 004 to both new and existing volumes and checks them before starting database-dependent services. Migration 004 publishes radar snapshot metadata without changing stored data. Both migrations can be reapplied safely.
+Fresh PostgreSQL volumes run the schema, views, migration 003 and the seed. The startup hook applies migrations 003 and 004 on both fresh and existing volumes. Migration 003 repairs curated event validation and migration 004 publishes radar watermark metadata. Both can be reapplied safely.
 
 ```bash
 docker compose up -d --wait postgres
 docker compose exec -T --user postgres postgres sh /opt/aeroflow/event-trigger-migration.sh check
 ```
 
-To apply it explicitly to a running PostgreSQL container with the updated mounts, run `docker compose exec -T --user postgres postgres sh /opt/aeroflow/event-trigger-migration.sh apply`. Keep the existing `postgres_data` volume. When running from an isolated worktree, pass the original project name with `-p` and its environment file with `--env-file` on both commands.
+Use the same Compose project name, credentials and archive root for upgrades and restarts. To apply the hook manually to a running PostgreSQL container with the updated mounts, use the same command with `apply` in place of `check`. Keep `postgres_data`, `kafka_data` and `streaming_checkpoints` with their matching archives. Use `docker compose --profile '*' stop` to stop the stack while preserving data. Use `docker compose --profile '*' config --quiet` to validate configuration without starting services.
 
-## Contract entry points
+## Documentation and contracts
 
-- `contracts/data/entities.schema.json`: the eight canonical entity definitions; V2 reference schemas are alongside it.
-- `contracts/events/simulation-event.schema.json` and `topic.yaml`: one event envelope and one Kafka topic.
-- `contracts/api/public.openapi.yaml` and `backend/models.py`: public API and WebSocket response shapes.
-- `database/seed/airport_layout.json`, `paths.json`, `airlines.json`: versioned reference sources. The existing V2 layout, paths and SVG were not edited.
-- `docs/integration.md`: ownership, dictionary, role permissions, lineage, retention, decisions and team split.
-
-Run contract and Compose checks with Python packages `jsonschema` and `PyYAML` installed:
-
-```bash
-python3 tests/validate_contracts.py
-docker compose config --quiet
-```
-
-The simulation event topic is `aeroflow.simulation.events.v1`, keyed by aircraft ID, with one partition and seven-day default retention. The topic script is safe to rerun and sets broker append timestamps for retention; event envelopes retain their UTC simulation timestamps. The producer blocks on delivery and stops with an explicit error after bounded retries. It has no durable local outbox, so a crash during an unacknowledged send may require replay with downstream `event_id` deduplication. The API role reads only published `mart` views; the loader owns writes. Raw/quarantine files are local, and Airflow metadata uses a separate Postgres database/role. See the [integration guide](docs/integration.md) before implementing a consumer or API route.
+- [Implementation specification and course acceptance criteria](docs/AeroFlow_Implementation_Spec.md)
+- [Integration guide, data dictionary, ADRs and KPI lineage](docs/integration.md)
+- [Demonstration procedure](docs/demo.md)
+- [Entity schemas](contracts/data/entities.schema.json), [simulation envelope](contracts/events/simulation-event.schema.json), [Kafka topic](contracts/events/topic.yaml) and [public API contract](contracts/api/public.openapi.yaml)
+- [V2 airport layout](database/seed/airport_layout.json), [V2 paths](database/seed/paths.json) and [airline seed](database/seed/airlines.json)

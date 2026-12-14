@@ -40,13 +40,23 @@ attempt makes a new request to the rolling Open-Meteo Forecast API, so old
 intervals can fail when the relevant provider history is no longer available.
 One-shot runs evaluate freshness at fetch time.
 
+For a manual same-interval retry, set `BATCH_INTERVAL_START` and
+`BATCH_INTERVAL_END` to the original timezone-aware ISO 8601 bounds and pass
+them to the job. Use both bounds from the same attempt.
+
+```bash
+docker compose --profile batch run --rm \
+  -e BATCH_INTERVAL_START="$BATCH_INTERVAL_START" \
+  -e BATCH_INTERVAL_END="$BATCH_INTERVAL_END" weather-batch
+```
+
 ## Outputs and checks
 
 - Raw API response bodies: `storage/raw/weather/open-meteo-<run-id>-<airport-id>.json`
 - Rejected observations and response errors: `storage/quarantine/weather/weather-<run-id>.json`
 - Durable rows: `staging.weather`, `curated.weather_observations`
 - Run status, counts and timestamps: `monitoring.pipeline_runs`
-- Queryable BI/API observations: `mart.v_weather_current`, `mart.v_weather_history`
+- Published weather views: `mart.v_weather_current`, `mart.v_weather_history`
 
 Unit checks run with
 
@@ -54,8 +64,5 @@ Unit checks run with
 python -m unittest discover -s tests -p test_weather_batch.py
 ```
 
-## Screenshot placeholders
-
-![Weather batch successful run](../../../docs/screenshots/weather-batch-success.png)
-
-![Weather BI current observation](../../../docs/screenshots/weather-current-bi.png)
+See the [demonstration procedure](../../../docs/demo.md) for checking published
+observations through FastAPI and Weather Intelligence.
