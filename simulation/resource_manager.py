@@ -7,12 +7,14 @@ class ResourceManager:
         self.occupied: set[str] = set()
         self.locks: dict[str, str] = {}
 
+    def available_gate(self) -> str | None:
+        return next((gate_id for gate_id, owner in self.gates.items() if owner is None), None)
+
     def reserve_gate(self, aircraft_id: str) -> str | None:
-        for gate_id, owner in self.gates.items():
-            if owner is None:
-                self.gates[gate_id] = aircraft_id
-                return gate_id
-        return None
+        gate_id = self.available_gate()
+        if gate_id is not None:
+            self.gates[gate_id] = aircraft_id
+        return gate_id
 
     def occupy_gate(self, gate_id: str, aircraft_id: str) -> None:
         if self.gates[gate_id] != aircraft_id:
@@ -25,10 +27,13 @@ class ResourceManager:
         self.occupied.discard(gate_id)
         self.gates[gate_id] = None
 
+    def can_transfer(self, aircraft_id: str, resources: list[str]) -> bool:
+        return all(self.locks.get(resource) in (None, aircraft_id) for resource in resources)
+
     def transfer(self, aircraft_id: str, resources: list[str]) -> bool:
-        wanted = set(resources)
-        if any(self.locks.get(resource) not in (None, aircraft_id) for resource in wanted):
+        if not self.can_transfer(aircraft_id, resources):
             return False
+        wanted = set(resources)
         for resource, owner in list(self.locks.items()):
             if owner == aircraft_id and resource not in wanted:
                 del self.locks[resource]

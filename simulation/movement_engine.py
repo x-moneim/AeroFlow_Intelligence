@@ -4,8 +4,11 @@ from datetime import datetime
 
 from airport import Airport
 from config import Config
-from models import AircraftState, SimulationState
+from models import AircraftState, SimulationState, WeatherDecisions
 from resource_manager import ResourceManager
+
+
+DELAY_THRESHOLD_S = 15 * 60
 
 
 class MovementEngine:
@@ -22,9 +25,13 @@ class MovementEngine:
         flight = aircraft.departure_flight if departure else aircraft.arrival_flight
         field = "scheduled_departure" if departure else "scheduled_arrival"
         scheduled = datetime.fromisoformat(flight[field].replace("Z", "+00:00"))
-        if (state.now - scheduled).total_seconds() >= 900:
+        delay_s = (state.now - scheduled).total_seconds()
+        if delay_s >= DELAY_THRESHOLD_S:
+            hold_s = aircraft.departure_weather_hold_s if departure else aircraft.arrival_weather_hold_s
+            # Attribute a delay to weather when confirmed hold time pushed it past the threshold.
+            reason = "WEATHER" if delay_s - hold_s < DELAY_THRESHOLD_S else "OTHER"
             state.lifecycle(aircraft, "FLIGHT_DELAYED", departure=departure,
-                            gate_id=aircraft.gate_id, reason="OTHER")
+                            gate_id=aircraft.gate_id, reason=reason)
 
     def _tracking(self, state: SimulationState, aircraft: AircraftState, moving: bool) -> None:
         segment = self._segments(aircraft)[aircraft.segment_index]
@@ -39,15 +46,21 @@ class MovementEngine:
             "path_distance": round(aircraft.path_distance, 3), "gate_id": aircraft.gate_id,
         })
 
-    def _enter(self, state: SimulationState, aircraft: AircraftState) -> bool:
+    def _enter(self, state: SimulationState, aircraft: AircraftState, decision: str) -> bool:
+        gate_id = aircraft.gate_id or self.resources.available_gate()
+        if gate_id is None:
+            return False
+        segment = self.airport.routes[gate_id]["arrival"][0]
+        resources = self.airport.path(segment)["resources"]
+        if decision != "ALLOWED":
+            if decision == "ON_HOLD" and self.resources.can_transfer(aircraft.aircraft_id, resources):
+                aircraft.arrival_weather_hold_s += self.config.update_interval_s
+            return False
+
         if aircraft.gate_id is None:
-            gate_id = self.resources.reserve_gate(aircraft.aircraft_id)
-            if gate_id is None:
-                return False
-            aircraft.gate_id = gate_id
+            aircraft.gate_id = self.resources.reserve_gate(aircraft.aircraft_id)
             state.lifecycle(aircraft, "GATE_RESERVED", gate_id=gate_id)
-        segment = self.airport.routes[aircraft.gate_id]["arrival"][0]
-        if not self.resources.transfer(aircraft.aircraft_id, self.airport.path(segment)["resources"]):
+        if not self.resources.transfer(aircraft.aircraft_id, resources):
             return False
         aircraft.stage = "ARRIVING"
         aircraft.path_distance = self.airport.start_distance(segment)
@@ -105,9 +118,9 @@ class MovementEngine:
                 aircraft.phase = "DEPARTING"
         return aircraft.path_distance > old_distance
 
-    def step(self, state: SimulationState, aircraft: AircraftState) -> None:
+    def step(self, state: SimulationState, aircraft: AircraftState, weather: WeatherDecisions) -> None:
         if aircraft.stage == "WAITING_ARRIVAL":
-            if self._enter(state, aircraft):
+            if self._enter(state, aircraft, weather.arrivals):
                 self._tracking(state, aircraft, False)
             return
         if aircraft.stage == "AT_GATE":
@@ -118,7 +131,12 @@ class MovementEngine:
                 state.lifecycle(aircraft, "BOARDING_STARTED", gate_id=aircraft.gate_id)
             if elapsed >= self.config.gate_duration_s:
                 segment = self.airport.routes[aircraft.gate_id]["departure"][0]
-                if self.resources.transfer(aircraft.aircraft_id, self.airport.path(segment)["resources"]):
+                resources = self.airport.path(segment)["resources"]
+                if weather.departures != "ALLOWED":
+                    if (weather.departures == "ON_HOLD"
+                            and self.resources.can_transfer(aircraft.aircraft_id, resources)):
+                        aircraft.departure_weather_hold_s += self.config.update_interval_s
+                elif self.resources.transfer(aircraft.aircraft_id, resources):
                     aircraft.stage = "DEPARTING"
                     aircraft.segment_index = 0
                     aircraft.path_distance = self.airport.start_distance(segment)

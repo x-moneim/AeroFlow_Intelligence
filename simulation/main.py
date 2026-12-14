@@ -1,4 +1,4 @@
-"""Run one simulation loop; each tick returns events for a future transport."""
+"""Run the simulation loop and publish lifecycle and tracking events to Kafka."""
 
 from datetime import timedelta
 import logging
@@ -8,9 +8,10 @@ import time
 from airport import Airport
 from config import Config
 from flight_generator import FlightGenerator
-from models import SimulationState
+from models import SimulationState, WeatherDecisions
 from movement_engine import MovementEngine
 from resource_manager import ResourceManager
+from weather_decisions import WeatherPoller
 
 
 class Simulation:
@@ -22,14 +23,14 @@ class Simulation:
         self.generator = FlightGenerator(self.airport, self.config)
         self.movement = MovementEngine(self.airport, self.config, self.resources)
 
-    def step(self) -> list[dict]:
+    def step(self, weather: WeatherDecisions = WeatherDecisions()) -> list[dict]:
         state = self.state
         state.events = []
         while state.next_generation_at <= state.now:
             self.generator.generate(state)
             state.next_generation_at += timedelta(seconds=self.config.generation_interval_s)
         for aircraft in list(state.aircraft.values()):
-            self.movement.step(state, aircraft)
+            self.movement.step(state, aircraft, weather)
             if aircraft.stage == "COMPLETE":
                 del state.aircraft[aircraft.aircraft_id]
         events = state.events
@@ -44,6 +45,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     simulation = Simulation()
     producer = EventProducer.from_env()
+    weather = WeatherPoller(simulation.config)
     stopping = False
 
     def stop(_signum, _frame) -> None:
@@ -54,9 +56,10 @@ def main() -> None:
     signal.signal(signal.SIGINT, stop)
     logging.info("simulation %s started", simulation.state.simulation_id)
     try:
+        weather.start()
         while not stopping:
             started = time.monotonic()
-            events = simulation.step()
+            events = simulation.step(weather.decisions)
             producer.publish(events)
             if events:
                 logging.info("tick=%s delivered=%s active_aircraft=%s", simulation.state.now.isoformat(),
@@ -67,6 +70,7 @@ def main() -> None:
         logging.exception("simulation stopped after an error")
         raise
     finally:
+        weather.close()
         producer.close()
 
 

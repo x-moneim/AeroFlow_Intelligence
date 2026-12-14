@@ -11,6 +11,12 @@ def utc_text(value: datetime) -> str:
     return value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+@dataclass(frozen=True)
+class WeatherDecisions:
+    arrivals: str = "UNKNOWN"
+    departures: str = "UNKNOWN"
+
+
 @dataclass
 class AircraftState:
     aircraft: dict
@@ -27,6 +33,8 @@ class AircraftState:
     heading_deg: float = 0.0
     gate_arrival_at: datetime | None = None
     boarding_started: bool = False
+    arrival_weather_hold_s: float = 0.0
+    departure_weather_hold_s: float = 0.0
 
     @property
     def aircraft_id(self) -> str:

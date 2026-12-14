@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "simulation"))
 from config import Config  # noqa: E402
 from main import Simulation  # noqa: E402
-from models import SimulationState  # noqa: E402
+from models import SimulationState, WeatherDecisions  # noqa: E402
 
 
 def main() -> None:
@@ -26,10 +26,11 @@ def main() -> None:
                             SimulationState(now=datetime(2026, 1, 1, tzinfo=timezone.utc),
                                             simulation_id=UUID("11111111-1111-1111-1111-111111111111")))
     events = []
+    weather = WeatherDecisions(arrivals="ALLOWED", departures="ALLOWED")
     queued = False
     independent_runways = False
     for _ in range(400):
-        tick = simulation.step()
+        tick = simulation.step(weather)
         events.extend(tick)
         position_ids = [e["data"]["aircraft_id"] for e in tick
                         if e["event_type"] == "AIRCRAFT_POSITION_UPDATED"]
