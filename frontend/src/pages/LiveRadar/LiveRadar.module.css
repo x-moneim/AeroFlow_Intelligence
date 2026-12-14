@@ -1,44 +1,207 @@
-.heading {
-  margin: 0 0 1.5rem;
-  font-size: clamp(1.875rem, 3vw, 2.5rem);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.035em;
+.workspace {
+  --overlay-gap: clamp(0.5rem, 1.3vw, 1rem);
+  --overlay-shadow: 0 6px 24px rgb(0 0 0 / 30%);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .message {
+  place-self: center;
+  max-width: min(calc(100% - 2rem), 20rem);
   margin: 0;
-  padding: 1.5rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
+  text-align: center;
   color: var(--color-text-muted);
 }
 
-.operations {
-  margin-bottom: 1rem;
+.aircraftPanel,
+.detailsPanel {
+  position: absolute;
+  inset-block-start: var(--overlay-gap);
+  max-height: calc(100% - 2 * var(--overlay-gap) - 2.5rem);
+  box-shadow: var(--overlay-shadow);
+}
+
+.aircraftPanel {
+  inset-inline-start: var(--overlay-gap);
+  display: flex;
+  flex-direction: column;
+  width: clamp(13rem, 20vw, 17rem);
+  overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 0.5rem;
 }
 
-.operations > section {
-  padding: 0.5rem 1rem;
+.aircraftHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
 }
 
-.operations > section + section {
+.aircraftHeader h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.aircraftCount {
+  color: var(--color-primary);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.aircraftList {
+  min-height: 0;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.aircraftRow {
+  display: grid;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.aircraftRow:hover {
+  background: var(--color-background);
+}
+
+.aircraftRow[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  border-color: var(--color-primary);
+}
+
+.aircraftRow:focus-visible {
+  outline-offset: -2px;
+}
+
+.aircraftRowHeading,
+.aircraftInfo {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.625rem;
+}
+
+.aircraftRowHeading {
+  justify-content: space-between;
+}
+
+.aircraftId {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+.aircraftStatus,
+.airline,
+.aircraftInfo,
+.empty {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.aircraftStatus[data-status='IN_PROGRESS'] { color: var(--color-primary); }
+.aircraftStatus[data-status='COMPLETED'] { color: var(--color-success); }
+.aircraftStatus[data-status='CANCELLED'] { color: var(--color-critical); }
+
+.empty {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+}
+
+.detailsPanel {
+  inset-inline-end: var(--overlay-gap);
+  width: clamp(17rem, 25vw, 21rem);
+}
+
+.operations {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: var(--overlay-gap);
+  inset-inline-start: var(--overlay-gap);
+}
+
+.operations summary,
+.operationsBody {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  box-shadow: var(--overlay-shadow);
+}
+
+.operations summary {
+  width: max-content;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.connection {
+  margin-inline-start: 0.625rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.connection[data-connection='connected'] { color: var(--color-success); }
+.connection[data-connection='reconnecting'] { color: var(--color-warning); }
+
+.operationsBody {
+  position: absolute;
+  inset-block-end: calc(100% + 0.375rem);
+  inset-inline-start: 0;
+  width: min(34rem, calc(100vw - 2 * var(--overlay-gap)));
+  max-height: min(16rem, 38dvh);
+  padding: 0.625rem 0.75rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.operationsBody > section + section {
+  margin-top: 0.625rem;
+  padding-top: 0.625rem;
   border-top: 1px solid var(--color-border);
 }
 
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 1rem;
+@media (max-width: 61rem) {
+  .aircraftPanel,
+  .detailsPanel {
+    inset-block-start: calc(var(--overlay-gap) + 3rem);
+    max-height: calc(100% - 2 * var(--overlay-gap) - 5.5rem);
+  }
 }
 
-@media (min-width: 62rem) {
-  .workspace[data-has-selection='true'] {
-    grid-template-columns: minmax(0, 1fr) clamp(19rem, 27vw, 23rem);
+@media (max-width: 36rem) {
+  .aircraftPanel {
+    width: min(13rem, calc(100% - 2 * var(--overlay-gap)));
+    max-height: min(11rem, 32%);
+  }
+
+  .detailsPanel {
+    inset-block: auto calc(var(--overlay-gap) + 2.5rem);
+    width: min(22rem, calc(100% - 2 * var(--overlay-gap)));
+    max-height: min(45%, calc(68% - 6.5rem));
   }
 }

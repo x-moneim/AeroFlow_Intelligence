@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import styles from './AppLayout.module.css'
 
 const navigation = [
@@ -9,8 +9,10 @@ const navigation = [
 ]
 
 export default function AppLayout() {
+  const isRadar = Boolean(useMatch('/'))
+
   return (
-    <>
+    <div className={isRadar ? styles.radarLayout : undefined}>
       <header className={styles.header}>
         <div className={styles.headerContent}>
           <Link to="/" className={styles.brand}>
@@ -25,9 +27,9 @@ export default function AppLayout() {
           </nav>
         </div>
       </header>
-      <main className={styles.main}>
+      <main className={isRadar ? styles.radarMain : styles.main}>
         <Outlet />
       </main>
-    </>
+    </div>
   )
 }

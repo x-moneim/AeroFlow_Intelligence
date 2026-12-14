@@ -3,60 +3,85 @@ import { fetchFlightDetails, fetchFlightTrack } from '../api/flights.js'
 
 const refreshIntervalMs = 5000
 const pending = { data: null, error: false }
+const noFlights = new Map()
 
-export function useFlightDetails(aircraftId, flightId) {
-  const request = useMemo(() => ({ aircraftId, flightId }), [aircraftId, flightId])
-  const [details, setDetails] = useState(null)
+function poll(refresh) {
+  const controller = new AbortController()
+  const { signal } = controller
+  let timer
+
+  async function tick() {
+    await refresh(signal)
+    if (!signal.aborted) {
+      timer = window.setTimeout(tick, refreshIntervalMs)
+    }
+  }
+
+  tick()
+  return () => {
+    controller.abort()
+    window.clearTimeout(timer)
+  }
+}
+
+export function useFlightDetails(aircraft, selectedAircraft, simulationId) {
+  // Position updates do not change this key. Fetch only the flights currently tracked.
+  const flightIds = JSON.stringify([...new Set(aircraft.map(({ flight_id }) => flight_id))].sort())
+  const selectedId = selectedAircraft?.flight_id
+  const request = useMemo(() => ({ selectedId, simulationId }), [selectedId, simulationId])
+  const [flightDetails, setFlightDetails] = useState(null)
   const [track, setTrack] = useState(null)
 
   useEffect(() => {
-    if (!request.flightId) {
+    const ids = JSON.parse(flightIds)
+    if (ids.length === 0) {
       return
     }
 
-    const controller = new AbortController()
-    const { signal } = controller
+    return poll(async (signal) => {
+      const responses = await Promise.allSettled(ids.map((id) => fetchFlightDetails(id, signal)))
+      if (!signal.aborted) {
+        setFlightDetails((previous) => {
+          const cached = previous && previous.simulationId === simulationId ? previous.flights : noFlights
+          const flights = new Map(ids.map((id, index) => {
+            const result = responses[index]
+            return [id, result.status === 'fulfilled'
+              ? { data: result.value, error: false }
+              : { data: cached.get(id)?.data ?? null, error: true }]
+          }))
+          return { simulationId, flights }
+        })
+      }
+    })
+  }, [flightIds, simulationId])
 
-    function pollResource(fetchResource, setResult) {
-      let timer
+  useEffect(() => {
+    if (!request.selectedId) {
+      return
+    }
 
-      async function refresh() {
-        try {
-          const data = await fetchResource(request.flightId, signal)
-          if (!signal.aborted) {
-            setResult({ request, data, error: false })
-          }
-        } catch {
-          if (!signal.aborted) {
-            setResult((previous) => ({
-              request,
-              data: previous?.request === request ? previous.data : null,
-              error: true,
-            }))
-          }
-        }
-
+    return poll(async (signal) => {
+      try {
+        const data = await fetchFlightTrack(request.selectedId, signal)
         if (!signal.aborted) {
-          timer = window.setTimeout(refresh, refreshIntervalMs)
+          setTrack({ request, data, error: false })
+        }
+      } catch {
+        if (!signal.aborted) {
+          setTrack((previous) => ({
+            request,
+            data: previous?.request === request ? previous.data : null,
+            error: true,
+          }))
         }
       }
-
-      refresh()
-      return () => window.clearTimeout(timer)
-    }
-
-    const stopDetails = pollResource(fetchFlightDetails, setDetails)
-    const stopTrack = pollResource(fetchFlightTrack, setTrack)
-
-    return () => {
-      controller.abort()
-      stopDetails()
-      stopTrack()
-    }
+    })
   }, [request])
 
+  const flights = flightDetails && flightDetails.simulationId === simulationId ? flightDetails.flights : noFlights
   return {
-    details: details?.request === request ? details : pending,
+    flights,
+    details: flights.get(selectedId) ?? pending,
     track: track?.request === request ? track : pending,
   }
 }

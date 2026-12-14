@@ -1,4 +1,5 @@
 .header {
+  flex: none;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
@@ -59,6 +60,19 @@
 
 .main {
   padding-block: clamp(2rem, 4vw, 3.5rem);
+}
+
+.radarLayout {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.radarMain {
+  display: grid;
+  flex: 1;
+  min-height: 0;
 }
 
 @media (max-width: 52rem) {

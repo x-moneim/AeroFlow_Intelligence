@@ -8,6 +8,7 @@ import { GateStatusLayer, GateStatusSummary } from '../../components/GateStatus/
 import RadarIndicators from '../../components/RadarIndicators/RadarIndicators.jsx'
 import { useFlightDetails } from '../../hooks/useFlightDetails.js'
 import { useLiveRadar } from '../../hooks/useLiveRadar.js'
+import AircraftList from './AircraftList.jsx'
 import styles from './LiveRadar.module.css'
 
 const messages = {
@@ -16,13 +17,22 @@ const messages = {
   error: 'Could not load the airport map.',
 }
 
+const noAircraft = []
+const socketLabels = {
+  connecting: 'Connecting',
+  connected: 'Connected',
+  reconnecting: 'Reconnecting',
+}
+
 export default function LiveRadar() {
   const [request, setRequest] = useState({ status: 'loading' })
+  const [viewKey, setViewKey] = useState('airport_viewbox')
   const {
     snapshot, streamId, connection, initialRequestFailed, selectedAircraftId, selectAircraft,
   } = useLiveRadar()
-  const selectedAircraft = snapshot?.aircraft.find(({ aircraft_id }) => aircraft_id === selectedAircraftId)
-  const { details, track } = useFlightDetails(selectedAircraft?.aircraft_id, selectedAircraft?.flight_id)
+  const aircraft = snapshot?.aircraft ?? noAircraft
+  const selectedAircraft = aircraft.find(({ aircraft_id }) => aircraft_id === selectedAircraftId)
+  const { flights, details, track } = useFlightDetails(aircraft, selectedAircraft, snapshot?.simulation_id)
   const layout = request.data?.layout
   const gateStates = new Map(snapshot?.gates.map(({ gate_id, status }) => [gate_id, status]))
   const gates = (layout?.gates ?? snapshot?.gates ?? []).map(({ gate_id, x, y }) => ({
@@ -31,6 +41,7 @@ export default function LiveRadar() {
     y,
     status: gateStates.get(gate_id),
   }))
+  const selectedGate = selectedAircraft?.gate_id ?? details.data?.flight.gate_id
 
   useEffect(() => {
     const controller = new AbortController()
@@ -51,42 +62,67 @@ export default function LiveRadar() {
     return () => controller.abort()
   }, [])
 
+  function selectFromList(target) {
+    selectAircraft(target.aircraft_id)
+    if (layout && viewKey === 'airport_viewbox') {
+      const [x, y, width, height] = layout.airport_viewbox
+      if (target.x < x || target.x > x + width || target.y < y || target.y > y + height) {
+        setViewKey('radar_viewbox')
+      }
+    }
+  }
+
   return (
-    <>
-      <h1 className={styles.heading}>Live Radar</h1>
-      <div className={styles.operations}>
-        <RadarIndicators snapshot={snapshot} connection={connection} initialRequestFailed={initialRequestFailed} />
-        <GateStatusSummary gates={gates} />
-      </div>
+    <section className={styles.workspace} aria-label="Live Radar">
       {request.status === 'ready' ? (
-        <div className={styles.workspace} data-has-selection={Boolean(selectedAircraft)}>
-          <AirportMap layout={layout}>
-            <GateStatusLayer gates={gates} />
-            {selectedAircraft && track.data && <FlightTrackLayer track={track.data} />}
-            {snapshot && (
-              <AircraftLayer
-                key={`${streamId}:${snapshot.simulation_id}`}
-                aircraft={snapshot.aircraft}
-                airportReference={request.data}
-                selectedAircraftId={selectedAircraftId}
-                onSelect={selectAircraft}
-              />
-            )}
-          </AirportMap>
-          {selectedAircraft && (
-            <FlightDetails
-              aircraft={selectedAircraft}
-              details={details}
-              track={track}
-              onClose={() => selectAircraft(null)}
+        <AirportMap layout={layout} viewKey={viewKey} onViewChange={setViewKey}>
+          <GateStatusLayer gates={gates} />
+          {selectedAircraft && track.data && <FlightTrackLayer track={track.data} />}
+          {snapshot && (
+            <AircraftLayer
+              key={`${streamId}:${snapshot.simulation_id}`}
+              aircraft={aircraft}
+              airportReference={request.data}
+              selectedAircraftId={selectedAircraftId}
+              onSelect={selectAircraft}
             />
           )}
-        </div>
+        </AirportMap>
       ) : (
         <p className={styles.message} role={request.status === 'error' ? 'alert' : 'status'}>
           {messages[request.status]}
         </p>
       )}
-    </>
+
+      <AircraftList
+        aircraft={aircraft}
+        flights={flights}
+        selectedId={selectedAircraftId}
+        onSelect={selectFromList}
+        emptyMessage={snapshot ? null : initialRequestFailed ? 'Radar data unavailable.' : 'Waiting for radar data…'}
+      />
+
+      {selectedAircraft && (
+        <FlightDetails
+          className={styles.detailsPanel}
+          aircraft={selectedAircraft}
+          details={details}
+          track={track}
+          gateStatus={gateStates.get(selectedGate)}
+          onClose={() => selectAircraft(null)}
+        />
+      )}
+
+      <details className={styles.operations}>
+        <summary>
+          Operations
+          <span className={styles.connection} data-connection={connection}>{socketLabels[connection]}</span>
+        </summary>
+        <div className={styles.operationsBody}>
+          <RadarIndicators snapshot={snapshot} connection={connection} initialRequestFailed={initialRequestFailed} />
+          <GateStatusSummary gates={gates} />
+        </div>
+      </details>
+    </section>
   )
 }

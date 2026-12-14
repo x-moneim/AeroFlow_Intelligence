@@ -1,4 +1,6 @@
 import { useId } from 'react'
+import { formatFlightLabel } from '../../utils/flightDisplay.js'
+import { GateStatusBadge } from '../GateStatus/GateStatus.jsx'
 import styles from './FlightDetails.module.css'
 
 const utcTime = new Intl.DateTimeFormat('en-GB', {
@@ -14,21 +16,12 @@ function formatTime(value) {
   return Number.isFinite(timestamp) ? utcTime.format(timestamp) : null
 }
 
-function formatStatus(value) {
-  if (!value) {
-    return null
-  }
-
-  const text = value.toLowerCase().replaceAll('_', ' ')
-  return text[0].toUpperCase() + text.slice(1)
-}
-
 function formatMeasurement(value, unit) {
   return Number.isFinite(value) ? `${measurement.format(value)}${unit}` : null
 }
 
 function formatDelay(status, minutes) {
-  const label = formatStatus(status)
+  const label = formatFlightLabel(status)
   const delay = formatMeasurement(minutes, ' min')
   return delay && label ? `${label} (${delay})` : delay ?? label
 }
@@ -46,17 +39,23 @@ function Fields({ rows }) {
   )
 }
 
-export default function FlightDetails({ aircraft, details, track, onClose }) {
+export default function FlightDetails({ className, aircraft, details, track, gateStatus, onClose }) {
   const headingId = useId()
-  const flight = details.data?.flight
-  const estimatedLabel = flight?.direction === 'ARRIVAL' ? 'Estimated arrival (UTC)' : 'Estimated departure (UTC)'
+  const data = details.data
+  const flight = data?.flight
+  const isArrival = flight?.direction === 'ARRIVAL'
+  const gate = aircraft.gate_id ?? flight?.gate_id
 
   return (
-    <aside className={styles.panel} aria-labelledby={headingId}>
+    <aside className={`${styles.panel} ${className}`} aria-labelledby={headingId}>
       <header className={styles.header}>
         <div>
-          <h2 id={headingId}>{flight ? `Flight ${flight.flight_number}` : 'Flight details'}</h2>
-          {flight && <p className={styles.route}>{flight.origin_airport} to {flight.destination_airport}</p>}
+          <h2 id={headingId}>{flight?.flight_number ?? aircraft.aircraft_id}</h2>
+          {flight && (
+            <p className={styles.route}>
+              {flight.origin_airport} → {flight.destination_airport} · {formatFlightLabel(flight.direction)}
+            </p>
+          )}
         </div>
         <button type="button" className={styles.close} onClick={onClose} aria-label="Close flight details">
           Close
@@ -70,26 +69,50 @@ export default function FlightDetails({ aircraft, details, track, onClose }) {
           </p>
         )}
         {!flight && !details.error && <p className={styles.notice} role="status">Loading flight details…</p>}
-        {flight && (
+
+        <section className={styles.section}>
+          <h3>Operations</h3>
           <Fields rows={[
-            ['Aircraft model', details.data.aircraft.model],
-            ['Airline', details.data.airline.name],
-            ['Scheduled departure (UTC)', formatTime(flight.scheduled_departure)],
-            ['Scheduled arrival (UTC)', formatTime(flight.scheduled_arrival)],
-            [estimatedLabel, formatTime(details.data.estimated_time)],
-            ['Delay', formatDelay(details.data.delay_status, details.data.delay_minutes)],
-            ['Status', formatStatus(details.data.status)],
+            ['Flight status', formatFlightLabel(data?.status)],
+            ['Delay', formatDelay(data?.delay_status, data?.delay_minutes)],
+            ['Assigned gate', gate],
+            ['Gate status', gateStatus ? <GateStatusBadge status={gateStatus} /> : null],
           ]} />
+        </section>
+
+        {flight && (
+          <>
+            <section className={styles.section}>
+              <h3>Flight times (UTC)</h3>
+              <Fields rows={[
+                ['Scheduled departure', formatTime(flight.scheduled_departure)],
+                ['Scheduled arrival', formatTime(flight.scheduled_arrival)],
+                [isArrival ? 'Estimated arrival' : 'Estimated departure', formatTime(data.estimated_time)],
+                [isArrival ? 'Actual arrival' : 'Actual departure',
+                  formatTime(isArrival ? data.actual_arrival : data.actual_departure)],
+              ]} />
+            </section>
+            <section className={styles.section}>
+              <h3>Aircraft</h3>
+              <Fields rows={[
+                ['Airline', `${data.airline.name} (${data.airline.code})`],
+                ['Registration', data.aircraft.registration],
+                ['Model', data.aircraft.model],
+                ['Passengers / capacity', `${flight.passenger_count} / ${data.aircraft.passenger_capacity}`],
+              ]} />
+            </section>
+          </>
         )}
 
         <section className={styles.section}>
           <h3>Live tracking</h3>
           <Fields rows={[
+            ['Flight phase', formatFlightLabel(aircraft.flight_phase)],
+            ['Movement', aircraft.on_ground ? 'On ground' : 'Airborne'],
             ['Speed', formatMeasurement(aircraft.speed_kmh, ' km/h')],
             ['Altitude', formatMeasurement(aircraft.altitude_m, ' m')],
             ['Heading', formatMeasurement(aircraft.heading_deg, '°')],
-            ['Flight phase', formatStatus(aircraft.flight_phase)],
-            ['Assigned gate', aircraft.gate_id ?? flight?.gate_id],
+            ['Observed (UTC)', formatTime(aircraft.timestamp)],
           ]} />
         </section>
 

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { useMapZoom } from '../../hooks/useMapZoom.js'
 import styles from './AirportMap.module.css'
 
@@ -9,10 +9,9 @@ const views = [
 
 const artwork = `${import.meta.env.BASE_URL}assets/airport.svg`
 
-export default function AirportMap({ layout, children }) {
-  const [view, setView] = useState(views[0])
+export default function AirportMap({ layout, viewKey, onViewChange, children }) {
   const { width, height } = layout.coordinate_system
-  const viewBox = layout[view.key]
+  const viewBox = layout[viewKey]
   const [x, y, viewWidth, viewHeight] = viewBox
   const { cx, cy, rx, ry } = layout.radar_zone
   const { viewportRef, sceneRef, resetZoom } = useMapZoom(viewBox, width, height)
@@ -28,8 +27,8 @@ export default function AirportMap({ layout, children }) {
               key={option.key}
               type="button"
               className={styles.button}
-              aria-pressed={view === option}
-              onClick={() => setView(option)}
+              aria-pressed={viewKey === option.key}
+              onClick={() => onViewChange(option.key)}
             >
               {option.label}
             </button>
@@ -47,7 +46,7 @@ export default function AirportMap({ layout, children }) {
         viewBox={viewBox.join(' ')}
         preserveAspectRatio="xMidYMid meet"
         role="group"
-        aria-label={view.label}
+        aria-label={views.find(({ key }) => key === viewKey)?.label}
         aria-describedby={hintId}
       >
         <defs>
@@ -58,7 +57,7 @@ export default function AirportMap({ layout, children }) {
         <g clipPath={`url(#${clipId})`}>
           <g ref={sceneRef}>
             <image href={artwork} width={width} height={height} aria-hidden="true" />
-            {view.key === 'radar_viewbox' && (
+            {viewKey === 'radar_viewbox' && (
               <ellipse
                 className={styles.radarZone}
                 cx={cx}
