@@ -51,7 +51,7 @@ export default function RadarIndicators({ snapshot, connection, initialRequestFa
           {dataNote && <span className={styles.note}>{dataNote}</span>}
         </p>
         <div className={styles.update}>
-          <span className={styles.label}>Last tracking update</span>
+          <span className={styles.label}>Last simulation update</span>
           {Number.isFinite(timestamp) ? (
             <time dateTime={updatedAt}>{utcTime.format(timestamp)}</time>
           ) : (

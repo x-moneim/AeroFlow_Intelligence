@@ -20,7 +20,7 @@ export function useLiveRadar() {
     const controller = new AbortController()
     const { signal } = controller
     let socket
-    let reconnectTimer
+    let connectionTimer
     let receivedLiveSnapshot = false
     let connectionCount = 0
 
@@ -38,7 +38,7 @@ export function useLiveRadar() {
 
     function reconnect() {
       setConnection('reconnecting')
-      reconnectTimer = window.setTimeout(connect, reconnectDelayMs)
+      connectionTimer = window.setTimeout(connect, reconnectDelayMs)
     }
 
     function connect() {
@@ -66,11 +66,12 @@ export function useLiveRadar() {
       socket.onclose = reconnect
     }
 
-    connect()
+    // Let effect cleanup cancel the initial connection before opening a socket.
+    connectionTimer = window.setTimeout(connect, 0)
 
     return () => {
       controller.abort()
-      window.clearTimeout(reconnectTimer)
+      window.clearTimeout(connectionTimer)
 
       if (socket) {
         socket.onopen = null
