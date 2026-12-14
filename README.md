@@ -49,11 +49,24 @@ The host defaults above are the committed configuration. Set unused host ports i
 | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC`, `KAFKA_RETENTION_MS` | Shared broker/topic configuration. The default topic is `aeroflow.simulation.events.v1` and retention is seven days. |
 | `SIM_GENERATION_INTERVAL_S`, `SIM_UPDATE_INTERVAL_S`, `SIM_MOVEMENT_SPEED_MAP_UNITS_S`, `SIM_GATE_DURATION_S`, `SIM_RANDOM_SEED` | Flight generation, tick cadence, movement, gate dwell and repeatable random choices. |
 | `SIM_MAX_WAITING_AIRCRAFT` | Maximum aircraft waiting to enter the radar, defaulting to 10. Generation pauses at capacity and resumes when an aircraft enters. |
-| `SIM_WEATHER_API_URL`, `SIM_WEATHER_POLL_INTERVAL_S`, `SIM_WEATHER_REQUEST_TIMEOUT_S` | Simulator access to published weather decisions. |
+| `SIM_ENFORCE_WEATHER` | Initial PostgreSQL setting for weather enforcement, defaulting to `true`. Use the settings API to change the stored value. |
+| `SIM_WEATHER_API_URL`, `SIM_WEATHER_POLL_INTERVAL_S`, `SIM_WEATHER_REQUEST_TIMEOUT_S` | Simulator polling for published weather decisions and the enforcement setting from the same API origin. |
 | `WEATHER_API_URL`, `WEATHER_MAX_AGE_MINUTES` | Weather provider URL and freshness limit. The default provider is Open-Meteo and the default limit is 60 minutes in both batch and API. |
 | `AEROFLOW_STORAGE_ROOT` | Root for file archives and quarantine, defaulting to `./storage`. Set an absolute path when using another worktree with the same archives. |
 
 Kafka readiness creates the missing topic before dependent services start. After changing `KAFKA_RETENTION_MS`, recreate Kafka with the new environment and run `docker compose exec -T kafka sh /opt/aeroflow/create-topic.sh` to apply the settings to the existing topic. Keep the existing Kafka volume.
+
+## Change weather enforcement at runtime
+
+GET returns the stored setting. PUT takes a JSON boolean in `enabled` and returns the persisted value. The simulator applies changes after its next successful settings poll. It waits 10 seconds between polling cycles by default. During settings API failures it uses its last valid value, or enabled before the first successful poll. Use your configured `BACKEND_PORT` in the commands.
+
+```bash
+curl -fsS http://127.0.0.1:8000/api/settings/weather-enforcement
+curl -fsS -X PUT -H 'Content-Type: application/json' \
+  -d '{"enabled":false}' http://127.0.0.1:8000/api/settings/weather-enforcement
+```
+
+When enforcement is disabled, the simulator bypasses weather checks for radar entry and departure from the gate. Queue and resource constraints still apply. Weather ingestion and publication continue. Previously recorded delays keep their original causes. Any client that can reach the local API can read or change the setting.
 
 ## Schedule and rerun batches
 
@@ -70,7 +83,7 @@ For a same-interval rerun, clear the task in its original Airflow run. For manua
 
 ## Upgrade or stop safely
 
-Fresh PostgreSQL volumes run the schema, views, migration 003 and the seed. The startup hook applies migrations 003 through 005 on both fresh and existing volumes. Migration 003 repairs curated event validation, migration 004 publishes radar watermark metadata and migration 005 adds actual movement counts to Airport Overview. These migrations can be reapplied safely.
+Fresh PostgreSQL volumes run the schema, views, migration 003 and the seed. The startup hook applies migrations 003 through 006 on both fresh and existing volumes. Migration 003 repairs curated event validation, migration 004 publishes radar watermark metadata, migration 005 adds actual movement counts to Airport Overview and migration 006 initializes the stored weather enforcement setting. These migrations can be reapplied safely.
 
 ```bash
 docker compose up -d --wait postgres

@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 
 import psycopg
 from psycopg import Connection, IsolationLevel
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 @contextmanager
-def read_transaction() -> Iterator[Connection[DictRow]]:
+def _transaction(*, read_only: bool) -> Iterator[Connection[DictRow]]:
     try:
         with psycopg.connect(
             host=config.PGHOST,
@@ -24,11 +24,20 @@ def read_transaction() -> Iterator[Connection[DictRow]]:
             connect_timeout=5,
             row_factory=dict_row,
         ) as connection:
-            connection.read_only = True
-            connection.isolation_level = IsolationLevel.REPEATABLE_READ
+            if read_only:
+                connection.read_only = True
+                connection.isolation_level = IsolationLevel.REPEATABLE_READ
             connection.execute("SET LOCAL TIME ZONE 'UTC'")
             connection.execute("SET LOCAL statement_timeout = '10s'")
             yield connection
     except psycopg.Error as error:
-        logger.warning("Mart read failed (%s, SQLSTATE %s)", type(error).__name__, error.sqlstate)
+        logger.warning("Database transaction failed (%s, SQLSTATE %s)", type(error).__name__, error.sqlstate)
         raise DataUnavailable() from error
+
+
+def read_transaction() -> AbstractContextManager[Connection[DictRow]]:
+    return _transaction(read_only=True)
+
+
+def write_transaction() -> AbstractContextManager[Connection[DictRow]]:
+    return _transaction(read_only=False)

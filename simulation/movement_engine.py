@@ -21,7 +21,8 @@ class MovementEngine:
         direction = "departure" if aircraft.stage in ("DEPARTING", "COMPLETE") else "arrival"
         return self.airport.routes[aircraft.gate_id][direction]
 
-    def _delayed(self, state: SimulationState, aircraft: AircraftState, departure: bool) -> None:
+    def _delayed(self, state: SimulationState, aircraft: AircraftState, departure: bool,
+                 enforcement_enabled: bool) -> None:
         flight = aircraft.departure_flight if departure else aircraft.arrival_flight
         field = "scheduled_departure" if departure else "scheduled_arrival"
         scheduled = datetime.fromisoformat(flight[field].replace("Z", "+00:00"))
@@ -29,7 +30,7 @@ class MovementEngine:
         if delay_s >= DELAY_THRESHOLD_S:
             hold_s = aircraft.departure_weather_hold_s if departure else aircraft.arrival_weather_hold_s
             # Attribute a delay to weather when confirmed hold time pushed it past the threshold.
-            reason = "WEATHER" if delay_s - hold_s < DELAY_THRESHOLD_S else "OTHER"
+            reason = "WEATHER" if enforcement_enabled and delay_s - hold_s < DELAY_THRESHOLD_S else "OTHER"
             state.lifecycle(aircraft, "FLIGHT_DELAYED", departure=departure,
                             gate_id=aircraft.gate_id, reason=reason)
 
@@ -68,7 +69,7 @@ class MovementEngine:
         state.lifecycle(aircraft, "RADAR_ENTERED", gate_id=aircraft.gate_id)
         return True
 
-    def _advance(self, state: SimulationState, aircraft: AircraftState) -> bool:
+    def _advance(self, state: SimulationState, aircraft: AircraftState, enforcement_enabled: bool) -> bool:
         segments = self._segments(aircraft)
         segment = segments[aircraft.segment_index]
         end = self.airport.end_distance(segment)
@@ -103,7 +104,7 @@ class MovementEngine:
             marker_distance = self.airport.path(segment)["waypoints"][marker["index"]]["distance"]
             if old_distance < marker_distance <= aircraft.path_distance:
                 departure = marker["phase"] == "TAKEOFF"
-                self._delayed(state, aircraft, departure)
+                self._delayed(state, aircraft, departure, enforcement_enabled)
                 aircraft.phase = marker["phase"]
                 aircraft.on_ground = marker["on_ground"]
                 state.lifecycle(aircraft, marker["phase"], departure=departure, gate_id=aircraft.gate_id)
@@ -120,7 +121,8 @@ class MovementEngine:
 
     def step(self, state: SimulationState, aircraft: AircraftState, weather: WeatherDecisions) -> None:
         if aircraft.stage == "WAITING_ARRIVAL":
-            if self._enter(state, aircraft, weather.arrivals):
+            decision = weather.arrivals if weather.enforcement_enabled else "ALLOWED"
+            if self._enter(state, aircraft, decision):
                 self._tracking(state, aircraft, False)
             return
         if aircraft.stage == "AT_GATE":
@@ -132,7 +134,7 @@ class MovementEngine:
             if elapsed >= self.config.gate_duration_s:
                 segment = self.airport.routes[aircraft.gate_id]["departure"][0]
                 resources = self.airport.path(segment)["resources"]
-                if weather.departures != "ALLOWED":
+                if weather.enforcement_enabled and weather.departures != "ALLOWED":
                     if (weather.departures == "ON_HOLD"
                             and self.resources.can_transfer(aircraft.aircraft_id, resources)):
                         aircraft.departure_weather_hold_s += self.config.update_interval_s
@@ -146,5 +148,5 @@ class MovementEngine:
                     return
             self._tracking(state, aircraft, False)
             return
-        moving = self._advance(state, aircraft)
+        moving = self._advance(state, aircraft, weather.enforcement_enabled)
         self._tracking(state, aircraft, moving)

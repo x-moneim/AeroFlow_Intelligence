@@ -8,9 +8,9 @@ from pydantic import BeforeValidator, WithJsonSchema
 from models import (
     AirportOverviewResponse, AirportResponse, Direction, ErrorResponse, FlightDetailsResponse, FlightStatus,
     FlightTrackResponse, FlightsResponse, HealthResponse, RadarResponse, StatisticsResponse,
-    WeatherCurrentResponse, WeatherHistoryResponse,
+    WeatherCurrentResponse, WeatherEnforcementSetting, WeatherHistoryResponse,
 )
-from services import airport, flights, statistics, weather
+from services import airport, flights, settings, statistics, weather
 
 router = APIRouter()
 api = APIRouter(prefix="/api", responses={
@@ -80,6 +80,18 @@ def weather_current() -> WeatherCurrentResponse:
 @api.get("/weather/history", operation_id="weatherHistoryResponse")
 def weather_history(start_date: CalendarDate | None = None, end_date: CalendarDate | None = None) -> WeatherHistoryResponse:
     return weather.history(start_date, end_date)
+
+
+@api.get("/settings/weather-enforcement", operation_id="getWeatherEnforcement")
+def get_weather_enforcement() -> WeatherEnforcementSetting:
+    return settings.weather_enforcement()
+
+
+@api.put("/settings/weather-enforcement", operation_id="setWeatherEnforcement", responses={
+    400: {"model": ErrorResponse, "description": "Invalid weather enforcement setting"},
+})
+def set_weather_enforcement(setting: WeatherEnforcementSetting) -> WeatherEnforcementSetting:
+    return settings.set_weather_enforcement(setting)
 
 
 @api.get("/airport/overview", operation_id="airportOverviewResponse")

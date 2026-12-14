@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer, StrictBool, model_validator
 
 
 def utc(value: datetime) -> datetime:
@@ -188,6 +188,10 @@ class AffectedFlight(ContractModel):
 class WeatherOperations(ContractModel):
     arrivals: Operation
     departures: Operation
+
+
+class WeatherEnforcementSetting(ContractModel):
+    enabled: StrictBool
 
 
 class WeatherCurrentResponse(ContractModel):

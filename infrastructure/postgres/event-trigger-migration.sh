@@ -23,7 +23,8 @@ case "${1:-}" in
         done
         sql -f /docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql \
             -f /opt/aeroflow/004_radar_snapshot_watermark.sql \
-            -f /opt/aeroflow/005_airport_movement_kpis.sql
+            -f /opt/aeroflow/005_airport_movement_kpis.sql \
+            -f /opt/aeroflow/006_weather_enforcement.sql
         ;;
     check)
         server_ready
@@ -33,7 +34,8 @@ case "${1:-}" in
                 AND (SELECT count(*) FROM pg_attribute
                      WHERE attrelid = to_regclass('mart.v_airport_overview')
                        AND attname IN ('daily_actual_arrivals', 'daily_actual_departures')
-                       AND NOT attisdropped) = 2")
+                       AND NOT attisdropped) = 2
+                AND to_regclass('operational.weather_enforcement') IS NOT NULL")
         [ "$applied" = "t" ]
         ;;
     *)

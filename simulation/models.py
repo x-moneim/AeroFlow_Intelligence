@@ -15,6 +15,7 @@ def utc_text(value: datetime) -> str:
 class WeatherDecisions:
     arrivals: str = "UNKNOWN"
     departures: str = "UNKNOWN"
+    enforcement_enabled: bool = True
 
 
 @dataclass

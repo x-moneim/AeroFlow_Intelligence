@@ -11,7 +11,7 @@ from routes import http, live
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="AeroFlow Intelligence public read API", version="1.0.0")
+app = FastAPI(title="AeroFlow Intelligence API", version="1.0.0")
 app.include_router(http.router)
 app.include_router(live.router)
 generate_openapi = app.openapi
@@ -21,7 +21,9 @@ def public_openapi() -> dict:
     if app.openapi_schema is None:
         schema = generate_openapi()
         for path in schema["paths"].values():
-            path["get"]["responses"].pop("422", None)
+            for operation in path.values():
+                if isinstance(operation, dict):
+                    operation.get("responses", {}).pop("422", None)
         schema["components"]["schemas"].pop("HTTPValidationError", None)
         schema["components"]["schemas"].pop("ValidationError", None)
         schema["x-websocket"] = {

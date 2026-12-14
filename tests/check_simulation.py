@@ -1,6 +1,7 @@
-"""Deterministic checks for lifecycle events, resource locks and the waiting queue."""
+"""Deterministic checks for lifecycle events, resource locks, queue and weather holds."""
 
 from collections import defaultdict
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 import json
@@ -42,8 +43,29 @@ def check_waiting_capacity() -> None:
     assert sum(e["event_type"] == "AIRCRAFT_CREATED" for e in resumed) == 1
 
 
+def check_weather_switch() -> None:
+    simulation = Simulation(Config(generation_interval_s=3600, movement_speed_map_units_s=120,
+                                   gate_duration_s=4))
+    hold = WeatherDecisions(arrivals="ON_HOLD", departures="ON_HOLD")
+    for _ in range(1200):
+        simulation.step(hold)
+    aircraft = next(iter(simulation.state.aircraft.values()))
+    assert aircraft.stage == "WAITING_ARRIVAL"
+    assert aircraft.arrival_weather_hold_s == 1200
+
+    disabled = replace(hold, enforcement_enabled=False)
+    events = []
+    for _ in range(200):
+        events.extend(simulation.step(disabled))
+    lifecycle = [event["data"] for event in events if event["event_type"] == "FLIGHT_EVENT"]
+    assert {"LANDED", "TAKEOFF"} <= {event["event_type"] for event in lifecycle}
+    assert [event["reason"] for event in lifecycle if event["event_type"] == "FLIGHT_DELAYED"] == ["OTHER", "OTHER"]
+    assert aircraft.arrival_weather_hold_s == 1200 and aircraft.departure_weather_hold_s == 0
+
+
 def main() -> None:
     check_waiting_capacity()
+    check_weather_switch()
     schema_path = ROOT / "contracts/events/simulation-event.schema.json"
     schema = json.loads(schema_path.read_text())
     validator = Draft202012Validator(schema, resolver=RefResolver(

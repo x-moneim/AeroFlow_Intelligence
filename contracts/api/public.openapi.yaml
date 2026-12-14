@@ -1,9 +1,8 @@
 openapi: 3.1.0
 info:
-  title: AeroFlow Intelligence public read API
+  title: AeroFlow Intelligence API
   version: 1.0.0
-  description: Contract only in the foundation phase. Only /health is implemented. Dates are airport-local;
-    timestamps are UTC. Empty lists are arrays; unknown ratios are null.
+  description: AeroFlow's local API for published data and simulator settings. Dates are airport-local and timestamps are UTC.
 servers:
 - url: http://localhost:8000
 paths:
@@ -152,6 +151,42 @@ paths:
         in: query
         required: false
         schema: *id004
+  /api/settings/weather-enforcement:
+    get:
+      summary: Get weather enforcement
+      operationId: getWeatherEnforcement
+      responses:
+        '200':
+          description: Current weather enforcement setting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherEnforcementSetting'
+        '400': *id001
+        '503': *id002
+    put:
+      summary: Set weather enforcement
+      operationId: setWeatherEnforcement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeatherEnforcementSetting'
+      responses:
+        '200':
+          description: Persisted weather enforcement setting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherEnforcementSetting'
+        '400':
+          description: Invalid weather enforcement setting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503': *id002
   /api/airport/overview:
     get:
       summary: Current airport overview
@@ -633,6 +668,16 @@ components:
       - arrivals
       - departures
       title: WeatherOperations
+      type: object
+    WeatherEnforcementSetting:
+      additionalProperties: false
+      properties:
+        enabled:
+          title: Enabled
+          type: boolean
+      required:
+      - enabled
+      title: WeatherEnforcementSetting
       type: object
     WeatherCurrentResponse:
       additionalProperties: false

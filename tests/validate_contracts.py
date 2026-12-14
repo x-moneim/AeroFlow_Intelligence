@@ -94,7 +94,8 @@ def main() -> None:
     selected = lookup[(track["path_id"], track["path_variant"])]
     assert track["path_distance"] <= selected["length"]
     spec = yaml.safe_load((ROOT / "contracts/api/public.openapi.yaml").read_text())
-    assert spec["openapi"] == "3.1.0" and len(spec["paths"]) == 10
+    assert spec["openapi"] == "3.1.0" and len(spec["paths"]) == 11
+    assert {"get", "put"} == spec["paths"]["/api/settings/weather-enforcement"].keys()
     assert spec["x-websocket"]["path"] == "/ws/live"
     check_refs(spec, ROOT / "contracts/api/public.openapi.yaml")
     topic = yaml.safe_load((ROOT / "contracts/events/topic.yaml").read_text())
