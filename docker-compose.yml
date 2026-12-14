@@ -155,10 +155,10 @@ services:
       - ./infrastructure/kafka/create-topic.sh:/opt/aeroflow/create-topic.sh:ro
     healthcheck:
       test: ["CMD", "sh", "/opt/aeroflow/create-topic.sh", "--ensure"]
-      interval: 15s
-      timeout: 15s
+      interval: 30s
+      timeout: 45s
       retries: 8
-      start_period: 30s
+      start_period: 60s
 
   streaming:
     <<: *pipeline-image
