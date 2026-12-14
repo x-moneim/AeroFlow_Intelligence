@@ -277,12 +277,17 @@ def refresh(interval_start: datetime | None = None, interval_end: datetime | Non
             conn.close()
 
 
+def _parse_timestamp(value: str) -> datetime:
+    # The one-shot batch image runs Python 3.10, which needs an explicit UTC offset.
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 def main() -> int:
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--interval-start", type=datetime.fromisoformat)
-    parser.add_argument("--interval-end", type=datetime.fromisoformat)
+    parser.add_argument("--interval-start", type=_parse_timestamp)
+    parser.add_argument("--interval-end", type=_parse_timestamp)
     args = parser.parse_args()
     try:
         refresh(args.interval_start, args.interval_end)
