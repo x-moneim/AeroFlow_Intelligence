@@ -5,8 +5,10 @@ const metrics = [
   ['aircraft_at_airport', 'Aircraft at airport'],
   ['aircraft_in_radar', 'Aircraft in radar'],
   ['airborne_aircraft', 'Airborne aircraft'],
-  ['daily_arrivals', 'Daily arrivals'],
-  ['daily_departures', 'Daily departures'],
+  ['daily_arrivals', 'Scheduled arrivals'],
+  ['daily_actual_arrivals', 'Actual arrivals'],
+  ['daily_departures', 'Scheduled departures'],
+  ['daily_actual_departures', 'Actual departures'],
   ['delayed_flights', 'Delayed flights'],
   ['cancelled_flights', 'Cancelled flights'],
 ]

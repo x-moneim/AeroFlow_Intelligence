@@ -16,6 +16,7 @@ class Config:
     weather_api_url: str = "http://backend:8000/api/weather/current"
     weather_poll_interval_s: float = 10.0
     weather_request_timeout_s: float = 3.0
+    max_waiting_aircraft: int = 10
 
     def __post_init__(self) -> None:
         if any(not isfinite(value) or value <= 0 for value in (
@@ -25,6 +26,8 @@ class Config:
         if any(not isfinite(value) or value <= 0 for value in (
             self.weather_poll_interval_s, self.weather_request_timeout_s)):
             raise ValueError("weather polling interval and request timeout must be positive")
+        if type(self.max_waiting_aircraft) is not int or self.max_waiting_aircraft < 1:
+            raise ValueError("SIM_MAX_WAITING_AIRCRAFT must be a positive integer")
         url = urlsplit(self.weather_api_url)
         if url.scheme not in ("http", "https") or not url.hostname:
             raise ValueError("SIM_WEATHER_API_URL must be an absolute HTTP(S) URL")
@@ -40,4 +43,5 @@ class Config:
             weather_api_url=os.getenv("SIM_WEATHER_API_URL", "http://backend:8000/api/weather/current"),
             weather_poll_interval_s=float(os.getenv("SIM_WEATHER_POLL_INTERVAL_S", "10")),
             weather_request_timeout_s=float(os.getenv("SIM_WEATHER_REQUEST_TIMEOUT_S", "3")),
+            max_waiting_aircraft=int(os.getenv("SIM_MAX_WAITING_AIRCRAFT", "10")),
         )

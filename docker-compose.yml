@@ -86,6 +86,7 @@ services:
       <<: *kafka-client
       SIMULATION_NAME: ${SIMULATION_NAME:-aeroflow-simulation}
       SIM_GENERATION_INTERVAL_S: ${SIM_GENERATION_INTERVAL_S:-60}
+      SIM_MAX_WAITING_AIRCRAFT: ${SIM_MAX_WAITING_AIRCRAFT:-10}
       SIM_MOVEMENT_SPEED_MAP_UNITS_S: ${SIM_MOVEMENT_SPEED_MAP_UNITS_S:-80}
       SIM_GATE_DURATION_S: ${SIM_GATE_DURATION_S:-20}
       SIM_UPDATE_INTERVAL_S: ${SIM_UPDATE_INTERVAL_S:-1}
@@ -122,6 +123,7 @@ services:
       - ./database/migrations/002_views.sql:/docker-entrypoint-initdb.d/002_views.sql:ro
       - ./database/migrations/003_event_entity_trigger_guard.sql:/docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql:ro
       - ./database/migrations/004_radar_snapshot_watermark.sql:/opt/aeroflow/004_radar_snapshot_watermark.sql:ro
+      - ./database/migrations/005_airport_movement_kpis.sql:/opt/aeroflow/005_airport_movement_kpis.sql:ro
       - ./database/seed/seed.sql:/docker-entrypoint-initdb.d/004_seed.sql:ro
       - ./database/seed:/seed:ro
       - ./infrastructure/postgres/event-trigger-migration.sh:/opt/aeroflow/event-trigger-migration.sh:ro

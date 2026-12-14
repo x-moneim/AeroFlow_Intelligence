@@ -39,6 +39,7 @@ def overview(connection: Connection[DictRow]) -> DictRow | None:
     return connection.execute("""
         SELECT airport_id, date, COALESCE(updated_at, now()) AS updated_at, aircraft_at_airport,
                aircraft_in_radar, airborne_aircraft, daily_arrivals, daily_departures,
+               daily_actual_arrivals, daily_actual_departures,
                delayed_flights, cancelled_flights, available_gates, occupied_gates, gate_conflicts
         FROM mart.v_airport_overview
     """).fetchone()

@@ -22,13 +22,18 @@ case "${1:-}" in
             sleep 1
         done
         sql -f /docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql \
-            -f /opt/aeroflow/004_radar_snapshot_watermark.sql
+            -f /opt/aeroflow/004_radar_snapshot_watermark.sql \
+            -f /opt/aeroflow/005_airport_movement_kpis.sql
         ;;
     check)
         server_ready
         applied=$(sql -Atc "
             SELECT obj_description(to_regprocedure('curated.check_event_entity()'), 'pg_proc') = 'aeroflow:003_event_entity_trigger_guard'
-                AND to_regclass('mart.v_radar_snapshot_metadata') IS NOT NULL")
+                AND to_regclass('mart.v_radar_snapshot_metadata') IS NOT NULL
+                AND (SELECT count(*) FROM pg_attribute
+                     WHERE attrelid = to_regclass('mart.v_airport_overview')
+                       AND attname IN ('daily_actual_arrivals', 'daily_actual_departures')
+                       AND NOT attisdropped) = 2")
         [ "$applied" = "t" ]
         ;;
     *)

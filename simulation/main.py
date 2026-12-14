@@ -23,12 +23,26 @@ class Simulation:
         self.generator = FlightGenerator(self.airport, self.config)
         self.movement = MovementEngine(self.airport, self.config, self.resources)
 
+    def _generate_due_aircraft(self) -> None:
+        state = self.state
+        if state.next_generation_at > state.now:
+            return
+
+        waiting = sum(aircraft.stage == "WAITING_ARRIVAL" for aircraft in state.aircraft.values())
+        interval = timedelta(seconds=self.config.generation_interval_s)
+        while state.next_generation_at <= state.now:
+            if waiting >= self.config.max_waiting_aircraft:
+                # Check again next tick without accumulating missed generation slots.
+                state.next_generation_at = state.now + timedelta(seconds=self.config.update_interval_s)
+                return
+            self.generator.generate(state)
+            waiting += 1
+            state.next_generation_at += interval
+
     def step(self, weather: WeatherDecisions = WeatherDecisions()) -> list[dict]:
         state = self.state
         state.events = []
-        while state.next_generation_at <= state.now:
-            self.generator.generate(state)
-            state.next_generation_at += timedelta(seconds=self.config.generation_interval_s)
+        self._generate_due_aircraft()
         for aircraft in list(state.aircraft.values()):
             self.movement.step(state, aircraft, weather)
             if aircraft.stage == "COMPLETE":

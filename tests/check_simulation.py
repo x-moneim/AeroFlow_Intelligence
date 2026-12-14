@@ -1,4 +1,4 @@
-"""One deterministic lifecycle and resource-conflict check for the Phase 1 engine."""
+"""Deterministic checks for lifecycle events, resource locks and the waiting queue."""
 
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -16,7 +16,34 @@ from main import Simulation  # noqa: E402
 from models import SimulationState, WeatherDecisions  # noqa: E402
 
 
+def check_waiting_capacity() -> None:
+    simulation = Simulation(Config(generation_interval_s=1))
+    allowed = WeatherDecisions(arrivals="ALLOWED", departures="ALLOWED")
+    hold = WeatherDecisions(arrivals="ON_HOLD", departures="ALLOWED")
+    simulation.step(allowed)
+    moving_id = next(iter(simulation.state.aircraft))
+
+    events = []
+    for _ in range(120):
+        events.extend(simulation.step(hold))
+        assert sum(a.stage == "WAITING_ARRIVAL" for a in simulation.state.aircraft.values()) <= 10
+
+    waiting_ids = {a.aircraft_id for a in simulation.state.aircraft.values() if a.stage == "WAITING_ARRIVAL"}
+    assert len(waiting_ids) == 10
+    assert sum(e["event_type"] == "AIRCRAFT_CREATED" for e in events) == 10
+    assert sum(e["event_type"] == "FLIGHT_CREATED" for e in events) == 20
+    assert any(e["event_type"] == "FLIGHT_EVENT" and e["data"]["event_type"] == "LANDED"
+               and e["data"]["aircraft_id"] == moving_id for e in events)
+
+    simulation.step(allowed)
+    assert waiting_ids <= simulation.state.aircraft.keys()
+    resumed = simulation.step(allowed)
+    assert [e["event_type"] for e in resumed[:3]] == ["AIRCRAFT_CREATED", "FLIGHT_CREATED", "FLIGHT_CREATED"]
+    assert sum(e["event_type"] == "AIRCRAFT_CREATED" for e in resumed) == 1
+
+
 def main() -> None:
+    check_waiting_capacity()
     schema_path = ROOT / "contracts/events/simulation-event.schema.json"
     schema = json.loads(schema_path.read_text())
     validator = Draft202012Validator(schema, resolver=RefResolver(
@@ -75,7 +102,7 @@ def main() -> None:
     assert (gate["x"], gate["y"]) == (departure["x"], departure["y"])
     assert (departure["heading_deg"] - gate["heading_deg"]) % 360 == 180
     assert positions[-1]["flight_phase"] == "EXITED"
-    print(f"PASS: {len(events)} valid events; complete lifecycle, queued resources, distinct gate owners and concurrent independent runways")
+    print(f"PASS: {len(events)} valid events, bounded queue, complete lifecycle, and independent resource locks")
 
 
 if __name__ == "__main__":

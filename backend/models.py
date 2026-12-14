@@ -234,8 +234,14 @@ class AirportOverviewResponse(ContractModel):
     aircraft_at_airport: NonNegativeInt
     aircraft_in_radar: NonNegativeInt
     airborne_aircraft: NonNegativeInt
-    daily_arrivals: NonNegativeInt
-    daily_departures: NonNegativeInt
+    daily_arrivals: NonNegativeInt = Field(description="Distinct flights by scheduled arrival on the airport-local date.")
+    daily_departures: NonNegativeInt = Field(description="Distinct flights by scheduled departure on the airport-local date.")
+    daily_actual_arrivals: NonNegativeInt = Field(
+        description="Distinct arriving flights whose earliest accepted LANDED event falls on the airport-local date.",
+    )
+    daily_actual_departures: NonNegativeInt = Field(
+        description="Distinct departing flights whose earliest accepted TAKEOFF event falls on the airport-local date.",
+    )
     delayed_flights: NonNegativeInt
     cancelled_flights: NonNegativeInt
     available_gates: NonNegativeInt

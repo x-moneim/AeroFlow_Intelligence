@@ -857,12 +857,24 @@ components:
           title: Airborne Aircraft
           type: integer
         daily_arrivals:
+          description: Distinct flights by scheduled arrival on the airport-local date.
           minimum: 0
           title: Daily Arrivals
           type: integer
         daily_departures:
+          description: Distinct flights by scheduled departure on the airport-local date.
           minimum: 0
           title: Daily Departures
+          type: integer
+        daily_actual_arrivals:
+          description: Distinct arriving flights whose earliest accepted LANDED event falls on the airport-local date.
+          minimum: 0
+          title: Daily Actual Arrivals
+          type: integer
+        daily_actual_departures:
+          description: Distinct departing flights whose earliest accepted TAKEOFF event falls on the airport-local date.
+          minimum: 0
+          title: Daily Actual Departures
           type: integer
         delayed_flights:
           minimum: 0
@@ -903,6 +915,8 @@ components:
       - airborne_aircraft
       - daily_arrivals
       - daily_departures
+      - daily_actual_arrivals
+      - daily_actual_departures
       - delayed_flights
       - cancelled_flights
       - available_gates

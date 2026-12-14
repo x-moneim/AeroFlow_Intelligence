@@ -61,7 +61,7 @@ Exact column types, constraints and grants are in [schema migration 001](../data
 | `v_radar_aircraft`, `v_radar_snapshot_metadata`, `v_gate_state` | Current run's latest visible position per aircraft, watermark and gate states. Latest `EXITED` aircraft are filtered out. Conflicting assignments are shown as `CONFLICT`. |
 | `v_flight_details`, `v_flights`, `v_flight_track` | Flight details and lists, plus recorded points. The API builds planned routes from V2 data and clips returned actual track points to the radar zone. |
 | `v_weather_current`, `v_weather_history` | Observations, rule results and operation decisions |
-| `v_airport_overview` | Live aircraft counts, local scheduled flight counts and gate totals |
+| `v_airport_overview` | Live aircraft and gate counts, scheduled arrivals and departures by local scheduled date, and actual movements by local date of the earliest accepted `LANDED` or `TAKEOFF` event per flight |
 | `v_flight_statistics`, `v_gate_statistics`, `v_pipeline_runs` | Historical fact grain and publication metadata for filtered KPI queries |
 
 The streaming raw and quarantine trees are `storage/{raw,quarantine}/simulation-events-v1/topic=<topic>/partition=<partition>/<offset>.json` under the configured archive root. Raw files carry Kafka coordinates, broker time/type and base64-encoded key and value. Quarantine adds the rejection reason. Weather uses `storage/raw/weather/open-meteo-<run-id>-<airport-id>.json` and `storage/quarantine/weather/weather-<run-id>.json`. A rejection record links to its raw body when one was fetched. Spark progress lives on `streaming_checkpoints` at `/checkpoints/simulation-events-v1`.
