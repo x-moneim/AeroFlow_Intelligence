@@ -22,6 +22,34 @@ def connect():
     )
 
 
+def lock_ingestion(conn, *, wait):
+    # Hold a session lock during the provider request without leaving a transaction open.
+    # Use a separate key from the transaction lock used for publication.
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        if wait:
+            cur.execute("SELECT pg_advisory_lock(hashtext(%s), 1)", (PIPELINE,))
+            return True
+        cur.execute("SELECT pg_try_advisory_lock(hashtext(%s), 1)", (PIPELINE,))
+        return cur.fetchone()[0]
+
+
+def needs_bootstrap(conn, max_age):
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT EXISTS (
+                 SELECT 1 FROM operational.airport a
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM curated.weather_observations w
+                   WHERE w.airport_id = a.airport_id
+                     AND w.timestamp BETWEEN now() - %s * interval '1 minute' AND now()
+                 )
+               )""",
+            (max_age,),
+        )
+        return cur.fetchone()[0]
+
+
 def _run_sql(cur, run_id, started, interval, status, count, rejected, duplicates, latest, error=None):
     now = datetime.now(timezone.utc)
     cur.execute(

@@ -18,35 +18,28 @@ The simulator sends events through Kafka and polls published weather operation d
 
 - Docker Engine or Docker Desktop with Compose 2.30 or later for the PostgreSQL startup hook.
 - Network access to fetch container images, build dependencies and the Spark Kafka connector on first use, and to reach Open-Meteo for weather ingestion.
-- Writable storage for bind mounts and Docker volumes. The base stack includes Kafka and a Spark JVM. Airflow adds an API server, scheduler and DAG processor, so enable it when scheduling is needed.
+- Writable storage for bind mounts and Docker volumes. The default stack includes Kafka, a Spark JVM and the Airflow API server, scheduler and DAG processor.
 
 Copy [`.env.example`](.env.example) to `.env` if you have no existing configuration. Replace the password and secret placeholders, use a generated Airflow Fernet key and JWT secret, and keep `.env` out of Git. Use a URL-safe `AEROFLOW_AIRFLOW_PASSWORD` because Compose inserts it into the metadata connection URI. Reuse the existing credentials and Compose project name when opening an existing PostgreSQL volume.
 
 ## Start with live data
 
-Run from the repository root. Load weather before starting the simulator so it can receive a published operation decision. Fresh weather may still produce a hold under the seeded academic rules.
+Run from the repository root.
 
 ```bash
-docker compose --profile streaming up -d --build --wait postgres kafka backend frontend streaming
-docker compose --profile batch run --rm weather-batch
-docker compose up -d --build simulation
+docker compose up -d
 docker compose ps
-curl -fsS http://127.0.0.1:8000/health
 ```
 
-After flights have streamed and aircraft have reached the gates, publish historical statistics.
+Compose starts the simulator, Spark Streaming, frontend, backend, PostgreSQL, Kafka and Airflow. After PostgreSQL passes its migration checks, `airflow-init` migrates Airflow's metadata database, creates the local admin if needed and attempts an immediate Open-Meteo ingestion when observations are missing or stale. A fresh observation or an active weather ingestion makes the startup job skip the provider request. If ingestion fails, Airflow still starts and missing or stale weather remains `UNKNOWN`. View the startup attempt with `docker compose logs airflow-init`.
 
-```bash
-docker compose --profile batch run --rm analytics-batch
-```
-
-Open the frontend, then select an aircraft to see details and the planned and recorded tracks. Open Airport Statistics after the analytics job succeeds. Substitute your configured backend host port in the health command if it differs from 8000. The health endpoint checks HTTP liveness. Use `/api/radar/aircraft`, `/api/weather/current` or the UI to check published data.
+Open the frontend and select an aircraft to see its details and tracks. The simulator picks up published weather decisions through the backend. Fresh weather can still lead to a hold under the seeded rules. Airport Statistics updates after a successful analytics run. The backend's `/health` endpoint checks HTTP liveness. Use `/api/radar/aircraft`, `/api/weather/current` or the UI to check published data.
 
 | Service | Default access | Configuration |
 | --- | --- | --- |
 | Frontend | `http://127.0.0.1:5173` | `FRONTEND_PORT` |
 | FastAPI | `http://127.0.0.1:8000` with interactive API docs at `/docs` | `BACKEND_PORT` |
-| Airflow UI/API | `http://127.0.0.1:8081` when orchestration is enabled | `AIRFLOW_PORT` |
+| Airflow UI/API | `http://127.0.0.1:8081` | `AIRFLOW_PORT` |
 | PostgreSQL and Kafka | `postgres:5432` and `kafka:9092` on the Compose network | Internal service addresses in [Compose](docker-compose.yml) |
 
 The host defaults above are the committed configuration. Set unused host ports in `.env` or the shell if other projects are running. `VITE_API_BASE_URL` defaults to `http://localhost:8000`. With that loopback URL in Compose, Vite proxies `/api` and `/ws/live` to the internal backend at `backend:8000`.
@@ -63,12 +56,14 @@ Kafka readiness creates the missing topic before dependent services start. After
 
 ## Schedule and rerun batches
 
-```bash
-docker compose --profile orchestration up -d airflow-api airflow-scheduler airflow-dag-processor
-docker compose --profile orchestration ps
-```
+`weather_ingestion` and `analytics_refresh` start unpaused on fresh installations. Airflow preserves the pause state of existing DAGs. Sign in with the configured admin credentials to inspect runs or unpause DAGs that were previously paused. Weather runs at :00 and :30 UTC, and analytics runs at :05 and :35 UTC. Each DAG allows one active run and gives a failed task up to two retries, two minutes apart. Automatic catchup is disabled. Remove any older Windows scheduled task for weather ingestion before starting the stack.
 
-Compose initializes Airflow's separate metadata database and local admin user. Sign in with the configured credentials and unpause `weather_ingestion` and `analytics_refresh`. Weather runs at :00 and :30 UTC, and analytics runs at :05 and :35 UTC. Each DAG allows one active run and gives a failed task up to two retries, two minutes apart. Automatic catchup is disabled. If the older Windows scheduled task was installed, remove it before unpausing weather ingestion.
+The one-shot batch services are available for optional manual runs.
+
+```bash
+docker compose --profile batch run --rm weather-batch
+docker compose --profile batch run --rm analytics-batch
+```
 
 For a same-interval rerun, clear the task in its original Airflow run. For manual jobs and recovery details, see the [weather batch](pipelines/batch/weather/README.md), [analytics batch](pipelines/batch/analytics/README.md) and [recovery guide](docs/integration.md#failure-recovery-and-reruns).
 

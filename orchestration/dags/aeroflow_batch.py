@@ -10,6 +10,7 @@ from airflow.sdk import DAG, CronDataIntervalTimetable
 DAG_OPTIONS = {
     "start_date": pendulum.datetime(2026, 1, 1, tz="UTC"),
     "catchup": False,
+    "is_paused_upon_creation": False,
     "max_active_runs": 1,
     "max_active_tasks": 1,
     "tags": ["aeroflow", "batch"],

@@ -1,17 +1,19 @@
 """One-shot weather batch: source API -> quality checks -> PostgreSQL publish."""
 
+import argparse
 import json
 import logging
 import os
 import sys
 import uuid
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import quote
 
 from provider import ATTRIBUTION, fetch_response, normalize_response
-from sink import begin_run, finish_run, connect
+from sink import begin_run, connect, finish_run, lock_ingestion, needs_bootstrap
 from transform import validate_observations
 
 
@@ -45,11 +47,18 @@ def airports() -> list[dict]:
         conn.close()
 
 
-def main() -> int:
+def weather_max_age() -> int:
+    max_age = int(os.getenv("WEATHER_MAX_AGE_MINUTES", "60"))
+    if max_age < 1:
+        raise ValueError("WEATHER_MAX_AGE_MINUTES must be positive")
+    return max_age
+
+
+def ingest(*, bootstrap: bool) -> int:
     run_id = uuid.uuid4()
     started = datetime.now(timezone.utc)
-    start_arg = os.getenv("BATCH_INTERVAL_START")
-    end_arg = os.getenv("BATCH_INTERVAL_END")
+    start_arg = None if bootstrap else os.getenv("BATCH_INTERVAL_START")
+    end_arg = None if bootstrap else os.getenv("BATCH_INTERVAL_END")
     run_started = False
     accepted, rejected = [], []
     latest = None
@@ -69,9 +78,7 @@ def main() -> int:
         quarantine_dir = Path(os.getenv("WEATHER_QUARANTINE_DIR", "/storage/quarantine/weather"))
         raw_dir.mkdir(parents=True, exist_ok=True)
         quarantine_dir.mkdir(parents=True, exist_ok=True)
-        max_age = int(os.getenv("WEATHER_MAX_AGE_MINUTES", "60"))
-        if max_age < 1:
-            raise ValueError("WEATHER_MAX_AGE_MINUTES must be positive")
+        max_age = weather_max_age()
 
         for airport in airports():
             airport_id = airport["airport_id"]
@@ -123,6 +130,25 @@ def main() -> int:
                 finish_run(run_id, started, interval, [], len(rejected), latest=latest, error=str(exc))
             except Exception:
                 LOG.exception("could not persist weather batch failure run_id=%s", run_id)
+        return 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bootstrap", action="store_true", help="ingest only when weather is missing or stale")
+    args = parser.parse_args()
+
+    try:
+        with closing(connect()) as lock_connection:
+            if not lock_ingestion(lock_connection, wait=not args.bootstrap):
+                LOG.info("Weather bootstrap skipped because ingestion is already running")
+                return 0
+            if args.bootstrap and not needs_bootstrap(lock_connection, weather_max_age()):
+                LOG.info("Weather bootstrap skipped because observations are fresh")
+                return 0
+            return ingest(bootstrap=args.bootstrap)
+    except Exception:
+        LOG.exception("Could not prepare weather ingestion")
         return 1
 
 

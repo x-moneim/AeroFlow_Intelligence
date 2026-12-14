@@ -22,7 +22,6 @@ x-weather-batch: &weather-batch
 
 x-airflow-common: &airflow-common
   image: apache/airflow:3.3.0
-  profiles: [orchestration]
   environment: &airflow-environment
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
@@ -105,6 +104,8 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+      backend:
+        condition: service_healthy
 
   postgres:
     image: postgres:16.11
@@ -166,7 +167,6 @@ services:
 
   streaming:
     <<: *pipeline-image
-    profiles: [streaming]
     restart: unless-stopped
     user: "0:0"
     environment:
@@ -230,8 +230,12 @@ services:
   airflow-init:
     <<: *airflow-common
     user: "0:0"
+    environment:
+      <<: [*airflow-environment, *weather-batch]
     volumes:
       - *airflow-logs
+      - *weather-code
+      - *batch-contracts
       - *weather-raw
       - *weather-quarantine
     entrypoint: ["/bin/bash", "-ec"]
@@ -245,6 +249,9 @@ services:
           airflow db migrate
           if ! airflow users list | grep -Fq -- "$$AIRFLOW_ADMIN_USERNAME"; then
             airflow users create --username "$$AIRFLOW_ADMIN_USERNAME" --password "$$AIRFLOW_ADMIN_PASSWORD" --firstname Local --lastname Admin --role Admin --email admin@local.invalid
+          fi
+          if ! timeout -k 10s 10m python3 /opt/aeroflow/weather/run.py --bootstrap; then
+            printf "%s\n" "Initial weather ingestion failed. Airflow will continue on its normal schedule." >&2
           fi'
 
   airflow-api:
