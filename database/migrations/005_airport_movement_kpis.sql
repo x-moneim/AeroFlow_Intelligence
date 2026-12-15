@@ -5,17 +5,25 @@ SELECT pg_advisory_xact_lock(173932001, 5);
 
 CREATE OR REPLACE VIEW mart.v_airport_overview AS
 SELECT a.airport_id,day.local_date AS date,
-  (SELECT max(timestamp) FROM mart.v_radar_aircraft) AS updated_at,
-  (SELECT count(DISTINCT aircraft_id) FROM mart.v_radar_aircraft WHERE on_ground) AS aircraft_at_airport,
-  (SELECT count(DISTINCT aircraft_id) FROM mart.v_radar_aircraft) AS aircraft_in_radar,
-  (SELECT count(DISTINCT aircraft_id) FROM mart.v_radar_aircraft WHERE NOT on_ground) AS airborne_aircraft,
+  radar.updated_at,radar.aircraft_at_airport,radar.aircraft_in_radar,radar.airborne_aircraft,
   flights.daily_arrivals,flights.daily_departures,flights.delayed_flights,flights.cancelled_flights,
-  (SELECT count(*) FROM mart.v_gate_state WHERE status='AVAILABLE') AS available_gates,
-  (SELECT count(*) FROM mart.v_gate_state WHERE status='OCCUPIED') AS occupied_gates,
-  (SELECT count(*) FROM mart.v_gate_state WHERE status='CONFLICT') AS gate_conflicts,
+  gates.available_gates,gates.occupied_gates,gates.gate_conflicts,
   flights.daily_actual_arrivals,flights.daily_actual_departures
 FROM operational.airport a
 CROSS JOIN LATERAL (VALUES ((now() AT TIME ZONE a.timezone)::date)) day(local_date)
+CROSS JOIN (
+  SELECT max(timestamp) AS updated_at,
+         count(*) FILTER (WHERE on_ground) AS aircraft_at_airport,
+         count(*) AS aircraft_in_radar,
+         count(*) FILTER (WHERE NOT on_ground) AS airborne_aircraft
+  FROM mart.v_radar_aircraft
+) radar
+CROSS JOIN (
+  SELECT count(*) FILTER (WHERE status='AVAILABLE') AS available_gates,
+         count(*) FILTER (WHERE status='OCCUPIED') AS occupied_gates,
+         count(*) FILTER (WHERE status='CONFLICT') AS gate_conflicts
+  FROM mart.v_gate_state
+) gates
 CROSS JOIN LATERAL (
   -- v_flights has one row per flight. Its actual time is the earliest accepted
   -- LANDED event for an arrival or TAKEOFF event for a departure.
@@ -32,5 +40,8 @@ CROSS JOIN LATERAL (
     FROM mart.v_flights
   ) f
 ) flights;
+
+-- The airport and gates are static after seeding and may never be auto-analyzed.
+ANALYZE operational.airport, operational.gates;
 
 COMMIT;
