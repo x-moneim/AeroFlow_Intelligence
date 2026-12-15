@@ -184,8 +184,8 @@ services:
       - ./pipelines/streaming:/opt/aeroflow/streaming:ro
       - ./contracts:/opt/aeroflow/contracts:ro
       - ./database/seed:/seed:ro
-      - ${AEROFLOW_STORAGE_ROOT:-./storage}/raw/simulation-events-v1:/storage/raw/simulation-events-v1
-      - ${AEROFLOW_STORAGE_ROOT:-./storage}/quarantine/simulation-events-v1:/storage/quarantine/simulation-events-v1
+      - simulation_raw:/storage/raw/simulation-events-v1
+      - simulation_quarantine:/storage/quarantine/simulation-events-v1
       - streaming_checkpoints:/checkpoints
       - streaming_ivy:/opt/ivy
     entrypoint: ["/usr/local/bin/aeroflow-prepare-storage", "streaming"]
@@ -212,8 +212,8 @@ services:
     volumes:
       - &weather-code ./pipelines/batch/weather:/opt/aeroflow/weather:ro
       - &batch-contracts ./contracts:/opt/aeroflow/contracts:ro
-      - &weather-raw ${AEROFLOW_STORAGE_ROOT:-./storage}/raw/weather:/storage/raw/weather
-      - &weather-quarantine ${AEROFLOW_STORAGE_ROOT:-./storage}/quarantine/weather:/storage/quarantine/weather
+      - &weather-raw weather_raw:/storage/raw/weather
+      - &weather-quarantine weather_quarantine:/storage/quarantine/weather
     entrypoint: ["/usr/local/bin/aeroflow-prepare-storage", "weather"]
     command: ["python3", "/opt/aeroflow/weather/run.py"]
     depends_on:
@@ -325,3 +325,7 @@ volumes:
   streaming_checkpoints:
   streaming_ivy:
   airflow_logs:
+  simulation_raw:
+  simulation_quarantine:
+  weather_raw:
+  weather_quarantine:
