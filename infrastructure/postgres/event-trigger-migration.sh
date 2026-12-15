@@ -24,7 +24,8 @@ case "${1:-}" in
         sql -f /docker-entrypoint-initdb.d/003_event_entity_trigger_guard.sql \
             -f /opt/aeroflow/004_radar_snapshot_watermark.sql \
             -f /opt/aeroflow/005_airport_movement_kpis.sql \
-            -f /opt/aeroflow/006_weather_enforcement.sql
+            -f /opt/aeroflow/006_weather_enforcement.sql \
+            -f /opt/aeroflow/007_historical_flight_gate.sql
         ;;
     check)
         server_ready
@@ -37,6 +38,12 @@ case "${1:-}" in
                        AND NOT attisdropped) = 2
                 AND to_regclass('operational.weather_enforcement') IS NOT NULL")
         [ "$applied" = "t" ]
+        # Running containers may see this script before Compose mounts migration 007.
+        if [ -f /opt/aeroflow/007_historical_flight_gate.sql ]; then
+            applied=$(sql -Atc "SELECT obj_description(to_regclass('mart.v_flight_details'), 'pg_class')
+                = 'aeroflow:007_historical_flight_gate'")
+            [ "$applied" = "t" ]
+        fi
         ;;
     *)
         printf 'Expected apply or check.\n' >&2

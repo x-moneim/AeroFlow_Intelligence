@@ -126,6 +126,7 @@ services:
       - ./database/migrations/004_radar_snapshot_watermark.sql:/opt/aeroflow/004_radar_snapshot_watermark.sql:ro
       - ./database/migrations/005_airport_movement_kpis.sql:/opt/aeroflow/005_airport_movement_kpis.sql:ro
       - ./database/migrations/006_weather_enforcement.sql:/opt/aeroflow/006_weather_enforcement.sql:ro
+      - ./database/migrations/007_historical_flight_gate.sql:/opt/aeroflow/007_historical_flight_gate.sql:ro
       - ./database/seed/seed.sql:/docker-entrypoint-initdb.d/004_seed.sql:ro
       - ./database/seed:/seed:ro
       - ./infrastructure/postgres/event-trigger-migration.sh:/opt/aeroflow/event-trigger-migration.sh:ro
