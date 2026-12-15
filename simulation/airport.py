@@ -5,6 +5,8 @@ import json
 from math import atan2, degrees
 from pathlib import Path
 
+from movement_blocks import build_movement_blocks
+
 
 LOCAL_SEED = Path(__file__).resolve().parents[1] / "database" / "seed"
 SEED = LOCAL_SEED if LOCAL_SEED.is_dir() else Path("/seed")
@@ -32,9 +34,18 @@ class Airport:
                     if previous and (abs(previous["x"] - start["x"]) > .01 or abs(previous["y"] - start["y"]) > .01):
                         raise ValueError("route segments do not meet")
                     previous = end
+        self._blocks = build_movement_blocks(self.paths, self.gates, self.routes)
+        self._distances = {key: tuple(p["distance"] for p in path["waypoints"])
+                           for key, path in self.paths.items()}
 
     def path(self, segment: dict) -> dict:
         return self.paths[(segment["path_id"], segment["variant"])]
+
+    def distances(self, segment: dict) -> tuple[float, ...]:
+        return self._distances[segment["path_id"], segment["variant"]]
+
+    def movement_blocks(self, segment: dict, edge_index: int) -> tuple[str, ...]:
+        return self._blocks[segment["path_id"], segment["variant"]][edge_index]
 
     def start_distance(self, segment: dict) -> float:
         return self.path(segment)["waypoints"][segment["from_index"]]["distance"]
@@ -45,7 +56,7 @@ class Airport:
     def position(self, segment: dict, distance: float) -> tuple[float, float, float]:
         points = self.path(segment)["waypoints"]
         distance = min(max(distance, self.start_distance(segment)), self.end_distance(segment))
-        index = min(max(bisect_right([p["distance"] for p in points], distance) - 1, 0), len(points) - 2)
+        index = min(max(bisect_right(self.distances(segment), distance) - 1, 0), len(points) - 2)
         first, second = points[index], points[index + 1]
         span = second["distance"] - first["distance"]
         fraction = (distance - first["distance"]) / span if span else 0.0

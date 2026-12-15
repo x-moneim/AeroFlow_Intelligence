@@ -1,8 +1,11 @@
 """Deterministic checks for lifecycle events, resource locks, queue and weather holds."""
 
-from collections import defaultdict
+from bisect import bisect_left
+from collections import Counter, defaultdict
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from itertools import combinations
+from math import hypot
 from pathlib import Path
 import json
 import sys
@@ -15,6 +18,93 @@ sys.path.insert(0, str(ROOT / "simulation"))
 from config import Config  # noqa: E402
 from main import Simulation  # noqa: E402
 from models import SimulationState, WeatherDecisions  # noqa: E402
+from resource_manager import ResourceManager  # noqa: E402
+
+
+def check_movement_safety(simulation: Simulation) -> None:
+    owners = {}
+    active = []
+    for aircraft in simulation.state.aircraft.values():
+        if aircraft.stage == "WAITING_ARRIVAL":
+            assert aircraft.gate_id is None
+            continue
+        active.append(aircraft)
+        if aircraft.stage == "AT_GATE":
+            assert simulation.resources.gates[aircraft.gate_id] == aircraft.aircraft_id
+            assert aircraft.gate_id in simulation.resources.occupied
+            continue
+        segment = simulation.movement._segments(aircraft)[aircraft.segment_index]
+        distances = simulation.airport.distances(segment)
+        edge = max(segment["from_index"], bisect_left(distances, aircraft.path_distance) - 1)
+        for block in simulation.airport.movement_blocks(segment, edge):
+            assert block not in owners, block
+            owners[block] = aircraft.aircraft_id
+    assert simulation.resources.locks == owners
+    for first, second in combinations(active, 2):
+        assert hypot(first.x - second.x, first.y - second.y) >= 80
+
+
+def check_block_handoff() -> None:
+    resources = ResourceManager([])
+    assert resources.transfer("first", ("APRON_G01",))
+    assert resources.transfer("first", ("DEPARTURE_TAXI",))
+    assert not resources.transfer("second", ("ARRIVAL_TAXI", "APRON_G01"))
+    assert resources.locks == {"DEPARTURE_TAXI": "first"}
+    resources.begin_tick()
+    assert resources.transfer("second", ("ARRIVAL_TAXI", "APRON_G01"))
+
+
+def check_ground_concurrency() -> None:
+    simulation = Simulation(Config())
+    allowed = WeatherDecisions(arrivals="ALLOWED", departures="ALLOWED")
+    assigned = Counter()
+    separate_apron_movements = False
+    concurrent_ticks = longest_concurrent = peak_ground = 0
+
+    for _ in range(1200):
+        tick = simulation.step(allowed)
+        check_movement_safety(simulation)
+        assigned.update(e["data"]["gate_id"] for e in tick if e["event_type"] == "FLIGHT_EVENT"
+                        and e["data"]["event_type"] == "GATE_RESERVED")
+        moving = {e["data"]["aircraft_id"] for e in tick if e["event_type"] == "AIRCRAFT_POSITION_UPDATED"
+                  and e["data"]["speed_kmh"] > 0}
+        apron_owners = {owner for block, owner in simulation.resources.locks.items() if block.startswith("APRON_")}
+        separate_apron_movements |= len(moving & apron_owners) >= 2
+        ground = sum(aircraft.on_ground for aircraft in simulation.state.aircraft.values())
+        concurrent_ticks = concurrent_ticks + 1 if ground >= 4 else 0
+        longest_concurrent = max(longest_concurrent, concurrent_ticks)
+        peak_ground = max(peak_ground, ground)
+
+    assert longest_concurrent >= 30 and separate_apron_movements
+    assert set(assigned) == set(simulation.airport.gates)
+    assert max(assigned.values()) - min(assigned.values()) <= 1
+    print(f"PASS: peak {peak_ground} ground aircraft, {longest_concurrent} consecutive ticks with four or more, "
+          f"and concurrent apron movement across six balanced gates")
+
+
+def check_departure_hold_recovery() -> None:
+    simulation = Simulation(Config(generation_interval_s=3))
+    hold = WeatherDecisions(arrivals="ALLOWED", departures="ON_HOLD")
+    for _ in range(390):
+        simulation.step(hold)
+        check_movement_safety(simulation)
+    assert simulation.resources.occupied == simulation.airport.gates.keys()
+    assert all(a.stage in ("AT_GATE", "WAITING_ARRIVAL") for a in simulation.state.aircraft.values())
+    waiting = [a.aircraft_id for a in simulation.state.aircraft.values() if a.stage == "WAITING_ARRIVAL"]
+    assert len(waiting) == simulation.config.max_waiting_aircraft
+
+    simulation.state.next_generation_at = simulation.state.now + timedelta(hours=1)
+    allowed = replace(hold, departures="ALLOWED")
+    entered = []
+    for _ in range(960):
+        for event in simulation.step(allowed):
+            if event["event_type"] == "FLIGHT_EVENT" and event["data"]["event_type"] == "RADAR_ENTERED":
+                entered.append(event["data"]["aircraft_id"])
+        check_movement_safety(simulation)
+        if not simulation.state.aircraft:
+            break
+    assert entered == waiting and not simulation.state.aircraft
+    assert not simulation.resources.occupied and not any(simulation.resources.gates.values())
 
 
 def check_waiting_capacity() -> None:
@@ -64,6 +154,9 @@ def check_weather_switch() -> None:
 
 
 def main() -> None:
+    check_block_handoff()
+    check_ground_concurrency()
+    check_departure_hold_recovery()
     check_waiting_capacity()
     check_weather_switch()
     schema_path = ROOT / "contracts/events/simulation-event.schema.json"
@@ -84,14 +177,10 @@ def main() -> None:
         position_ids = [e["data"]["aircraft_id"] for e in tick
                         if e["event_type"] == "AIRCRAFT_POSITION_UPDATED"]
         assert len(position_ids) == len(set(position_ids))
-        queued |= any(a.stage == "WAITING_ARRIVAL" and a.gate_id for a in simulation.state.aircraft.values())
+        queued |= any(a.stage == "WAITING_ARRIVAL" for a in simulation.state.aircraft.values())
         locks = simulation.resources.locks
         independent_runways |= "RWY_ARR" in locks and "RWY_DEP" in locks and locks["RWY_ARR"] != locks["RWY_DEP"]
-        for aircraft in simulation.state.aircraft.values():
-            if aircraft.stage in ("ARRIVING", "DEPARTING"):
-                segment = simulation.movement._segments(aircraft)[aircraft.segment_index]
-                assert all(locks[resource] == aircraft.aircraft_id
-                           for resource in simulation.airport.path(segment)["resources"])
+        check_movement_safety(simulation)
     assert queued and independent_runways
     assert [e["sequence"] for e in events] == list(range(1, len(events) + 1))
     assert len({e["event_id"] for e in events}) == len(events)

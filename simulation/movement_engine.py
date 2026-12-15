@@ -1,5 +1,6 @@
 """Advance aircraft over V2 route segments and emit lifecycle/tracking events."""
 
+from bisect import bisect_right
 from datetime import datetime
 
 from airport import Airport
@@ -52,17 +53,17 @@ class MovementEngine:
         if gate_id is None:
             return False
         segment = self.airport.routes[gate_id]["arrival"][0]
-        resources = self.airport.path(segment)["resources"]
+        resources = self.airport.movement_blocks(segment, segment["from_index"])
         if decision != "ALLOWED":
             if decision == "ON_HOLD" and self.resources.can_transfer(aircraft.aircraft_id, resources):
                 aircraft.arrival_weather_hold_s += self.config.update_interval_s
             return False
 
+        if not self.resources.transfer(aircraft.aircraft_id, resources):
+            return False
         if aircraft.gate_id is None:
             aircraft.gate_id = self.resources.reserve_gate(aircraft.aircraft_id)
             state.lifecycle(aircraft, "GATE_RESERVED", gate_id=gate_id)
-        if not self.resources.transfer(aircraft.aircraft_id, resources):
-            return False
         aircraft.stage = "ARRIVING"
         aircraft.path_distance = self.airport.start_distance(segment)
         aircraft.x, aircraft.y, aircraft.heading_deg = self.airport.position(segment, aircraft.path_distance)
@@ -90,7 +91,8 @@ class MovementEngine:
                     aircraft.stage = "COMPLETE"
                 return False
             following = segments[aircraft.segment_index + 1]
-            if not self.resources.transfer(aircraft.aircraft_id, self.airport.path(following)["resources"]):
+            blocks = self.airport.movement_blocks(following, following["from_index"])
+            if not self.resources.transfer(aircraft.aircraft_id, blocks):
                 return False
             aircraft.segment_index += 1
             aircraft.path_distance = self.airport.start_distance(following)
@@ -98,7 +100,17 @@ class MovementEngine:
             end = self.airport.end_distance(segment)
             aircraft.phase = "TAXI_TO_GATE" if aircraft.stage == "ARRIVING" else "TAXI_TO_RUNWAY"
         old_distance = aircraft.path_distance
-        aircraft.path_distance = min(end, old_distance + self.config.movement_speed_map_units_s * self.config.update_interval_s)
+        target = min(end, old_distance + self.config.movement_speed_map_units_s * self.config.update_interval_s)
+        distances = self.airport.distances(segment)
+        # Check every traversed edge, even if one tick can cross several blocks.
+        first_edge = bisect_right(distances, old_distance) - 1
+        for edge in range(first_edge, segment["to_index"]):
+            blocks = self.airport.movement_blocks(segment, edge)
+            if not self.resources.transfer(aircraft.aircraft_id, blocks):
+                break
+            aircraft.path_distance = min(target, distances[edge + 1])
+            if aircraft.path_distance == target:
+                break
         aircraft.x, aircraft.y, aircraft.heading_deg = self.airport.position(segment, aircraft.path_distance)
         for marker in self.airport.path(segment).get("phase_markers", []):
             marker_distance = self.airport.path(segment)["waypoints"][marker["index"]]["distance"]
@@ -133,7 +145,7 @@ class MovementEngine:
                 state.lifecycle(aircraft, "BOARDING_STARTED", gate_id=aircraft.gate_id)
             if elapsed >= self.config.gate_duration_s:
                 segment = self.airport.routes[aircraft.gate_id]["departure"][0]
-                resources = self.airport.path(segment)["resources"]
+                resources = self.airport.movement_blocks(segment, segment["from_index"])
                 if weather.enforcement_enabled and weather.departures != "ALLOWED":
                     if (weather.departures == "ON_HOLD"
                             and self.resources.can_transfer(aircraft.aircraft_id, resources)):

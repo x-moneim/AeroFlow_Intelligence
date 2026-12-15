@@ -43,6 +43,8 @@ class Simulation:
         state = self.state
         state.events = []
         self._generate_due_aircraft()
+        self.resources.begin_tick()
+        # The insertion order of generated aircraft gives older flights first access.
         for aircraft in list(state.aircraft.values()):
             self.movement.step(state, aircraft, weather)
             if aircraft.stage == "COMPLETE":

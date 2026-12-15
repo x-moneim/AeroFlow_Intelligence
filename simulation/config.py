@@ -8,9 +8,9 @@ from urllib.parse import urlsplit
 
 @dataclass(frozen=True)
 class Config:
-    generation_interval_s: float = 60.0
+    generation_interval_s: float = 30.0
     movement_speed_map_units_s: float = 80.0
-    gate_duration_s: float = 20.0
+    gate_duration_s: float = 90.0
     update_interval_s: float = 1.0
     random_seed: int = 1
     weather_api_url: str = "http://backend:8000/api/weather/current"
@@ -35,9 +35,9 @@ class Config:
     @classmethod
     def from_env(cls) -> "Config":
         return cls(
-            generation_interval_s=float(os.getenv("SIM_GENERATION_INTERVAL_S", "60")),
+            generation_interval_s=float(os.getenv("SIM_GENERATION_INTERVAL_S", str(cls.generation_interval_s))),
             movement_speed_map_units_s=float(os.getenv("SIM_MOVEMENT_SPEED_MAP_UNITS_S", "80")),
-            gate_duration_s=float(os.getenv("SIM_GATE_DURATION_S", "20")),
+            gate_duration_s=float(os.getenv("SIM_GATE_DURATION_S", str(cls.gate_duration_s))),
             update_interval_s=float(os.getenv("SIM_UPDATE_INTERVAL_S", "1")),
             random_seed=int(os.getenv("SIM_RANDOM_SEED", "1")),
             weather_api_url=os.getenv("SIM_WEATHER_API_URL", "http://backend:8000/api/weather/current"),
