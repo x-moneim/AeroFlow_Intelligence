@@ -12,10 +12,8 @@ const artwork = `${import.meta.env.BASE_URL}assets/airport.svg`
 export default function AirportMap({ layout, viewKey, onViewChange, children }) {
   const { width, height } = layout.coordinate_system
   const viewBox = layout[viewKey]
-  const [x, y, viewWidth, viewHeight] = viewBox
   const { cx, cy, rx, ry } = layout.radar_zone
   const { viewportRef, sceneRef, resetZoom } = useMapZoom(viewBox, width, height)
-  const clipId = useId()
   const hintId = useId()
 
   return (
@@ -44,32 +42,25 @@ export default function AirportMap({ layout, viewKey, onViewChange, children }) 
         ref={viewportRef}
         className={styles.viewport}
         viewBox={viewBox.join(' ')}
-        preserveAspectRatio="xMidYMid meet"
+        preserveAspectRatio="xMidYMid slice"
         role="group"
         aria-label={views.find(({ key }) => key === viewKey)?.label}
         aria-describedby={hintId}
       >
-        <defs>
-          <clipPath id={clipId}>
-            <rect x={x} y={y} width={viewWidth} height={viewHeight} />
-          </clipPath>
-        </defs>
-        <g clipPath={`url(#${clipId})`}>
-          <g ref={sceneRef}>
-            <image href={artwork} width={width} height={height} aria-hidden="true" />
-            {viewKey === 'radar_viewbox' && (
-              <ellipse
-                className={styles.radarZone}
-                cx={cx}
-                cy={cy}
-                rx={rx}
-                ry={ry}
-                vectorEffect="non-scaling-stroke"
-                aria-hidden="true"
-              />
-            )}
-            {children}
-          </g>
+        <g ref={sceneRef}>
+          <image href={artwork} width={width} height={height} aria-hidden="true" />
+          {viewKey === 'radar_viewbox' && (
+            <ellipse
+              className={styles.radarZone}
+              cx={cx}
+              cy={cy}
+              rx={rx}
+              ry={ry}
+              vectorEffect="non-scaling-stroke"
+              aria-hidden="true"
+            />
+          )}
+          {children}
         </g>
       </svg>
     </section>

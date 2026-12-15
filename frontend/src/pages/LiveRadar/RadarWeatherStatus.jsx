@@ -39,7 +39,7 @@ export default function RadarWeatherStatus({ setting }) {
 
   return (
     <div className={styles.weatherStatus} data-level={level} role="status">
-      {title && <><strong>{title}</strong><span>{message}</span></>}
+      {title && <><strong>{title}</strong>{' '}<span>{message}</span></>}
     </div>
   )
 }

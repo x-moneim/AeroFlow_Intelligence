@@ -77,57 +77,61 @@ export default function LiveRadar() {
 
   return (
     <section className={styles.radar} aria-label="Live Radar">
-      <RadarWeatherStatus setting={weatherEnforcement} />
-      <div className={styles.workspace}>
-        {request.status === 'ready' ? (
-          <AirportMap layout={layout} viewKey={viewKey} onViewChange={setViewKey}>
-            <GateStatusLayer gates={gates} />
-            {selectedAircraft && track.data && <FlightTrackLayer track={track.data} />}
-            {snapshot && (
-              <AircraftLayer
-                key={`${streamId}:${snapshot.simulation_id}`}
-                aircraft={aircraft}
-                airportReference={request.data}
-                selectedAircraftId={selectedAircraftId}
-                onSelect={selectAircraft}
-              />
-            )}
-          </AirportMap>
-        ) : (
-          <p className={styles.message} role={request.status === 'error' ? 'alert' : 'status'}>
-            {messages[request.status]}
-          </p>
-        )}
+      {request.status === 'ready' ? (
+        <AirportMap layout={layout} viewKey={viewKey} onViewChange={setViewKey}>
+          <GateStatusLayer gates={gates} />
+          {selectedAircraft && track.data && <FlightTrackLayer track={track.data} />}
+          {snapshot && (
+            <AircraftLayer
+              key={`${streamId}:${snapshot.simulation_id}`}
+              aircraft={aircraft}
+              airportReference={request.data}
+              selectedAircraftId={selectedAircraftId}
+              onSelect={selectAircraft}
+            />
+          )}
+        </AirportMap>
+      ) : (
+        <p className={styles.message} role={request.status === 'error' ? 'alert' : 'status'}>
+          {messages[request.status]}
+        </p>
+      )}
 
-        <AircraftList
-          aircraft={aircraft}
-          flights={flights}
-          selectedId={selectedAircraftId}
-          onSelect={selectFromList}
-          emptyMessage={snapshot ? null : initialRequestFailed ? 'Radar data unavailable.' : 'Waiting for radar data…'}
-        />
-
-        {selectedAircraft && (
-          <FlightDetails
-            className={styles.detailsPanel}
-            aircraft={selectedAircraft}
-            details={details}
-            track={track}
-            gateStatus={gateStates.get(selectedGate)}
-            onClose={() => selectAircraft(null)}
+      <div className={styles.overlays}>
+        <div className={styles.panels}>
+          <AircraftList
+            aircraft={aircraft}
+            flights={flights}
+            selectedId={selectedAircraftId}
+            onSelect={selectFromList}
+            emptyMessage={snapshot ? null : initialRequestFailed ? 'Radar data unavailable.' : 'Waiting for radar data…'}
           />
-        )}
 
-        <details className={styles.operations}>
-          <summary>
-            Operations
-            <span className={styles.connection} data-connection={connection}>{socketLabels[connection]}</span>
-          </summary>
-          <div className={styles.operationsBody}>
-            <RadarIndicators snapshot={snapshot} connection={connection} initialRequestFailed={initialRequestFailed} />
-            <GateStatusSummary gates={gates} />
-          </div>
-        </details>
+          {selectedAircraft && (
+            <FlightDetails
+              className={styles.detailsPanel}
+              aircraft={selectedAircraft}
+              details={details}
+              track={track}
+              gateStatus={gateStates.get(selectedGate)}
+              onClose={() => selectAircraft(null)}
+            />
+          )}
+        </div>
+
+        <div className={styles.footer}>
+          <details className={styles.operations}>
+            <summary>
+              Operations
+              <span className={styles.connection} data-connection={connection}>{socketLabels[connection]}</span>
+            </summary>
+            <div className={styles.operationsBody}>
+              <RadarIndicators snapshot={snapshot} connection={connection} initialRequestFailed={initialRequestFailed} />
+              <GateStatusSummary gates={gates} />
+            </div>
+          </details>
+          <RadarWeatherStatus setting={weatherEnforcement} />
+        </div>
       </div>
     </section>
   )
